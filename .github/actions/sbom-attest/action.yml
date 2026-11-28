@@ -1,0 +1,63 @@
+name: SBOM attest
+description: Generate a Syft SBOM for one platform image and attest it to the image digest.
+
+inputs:
+  image:
+    description: Platform image reference with digest
+    required: true
+  platform:
+    description: Platform label used in the file and artifact name, such as linux-amd64
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Split the image reference
+      id: ref
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        {
+          echo "name=${IMAGE%@*}"
+          echo "digest=${IMAGE#*@}"
+          echo "file=${GITHUB_REPOSITORY#*/}-${PLATFORM}.syft.json"
+        } >> "$GITHUB_OUTPUT"
+
+    # The pinned Syft installer verifies the release checksums.
+    - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      env:
+        SYFT_CHECK_FOR_APP_UPDATE: "false"
+      with:
+        image: ${{ inputs.image }}
+        format: syft-json
+        syft-version: v1.57.1
+        output-file: ${{ steps.ref.outputs.file }}
+        # The release-asset job uploads, so only it needs contents: write.
+        upload-artifact: false
+        upload-release-assets: false
+
+    # push-to-registry writes the attestation next to the image in GHCR.
+    - name: Log in to GHCR
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+
+    # Signs keyless with Sigstore, like cosign attest, and stores the
+    # attestation in GitHub and in the registry.
+    - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ${{ steps.ref.outputs.name }}
+        subject-digest: ${{ steps.ref.outputs.digest }}
+        predicate-type: https://syft.dev/bom
+        predicate-path: ${{ steps.ref.outputs.file }}
+        push-to-registry: true
+
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      with:
+        name: sbom-${{ inputs.platform }}
+        path: ${{ steps.ref.outputs.file }}
+        if-no-files-found: error
+        retention-days: 7
