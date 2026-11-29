@@ -1,0 +1,165 @@
+name: SBOM
+
+on:
+  workflow_call:
+    inputs:
+      digest:
+        description: Image reference with digest, such as ghcr.io/owner/repo@sha256:...
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: Image reference with digest, such as ghcr.io/owner/repo@sha256:...
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    outputs:
+      images: ${{ steps.resolve.outputs.images }}
+    steps:
+      # A multi-arch digest names an index. Syft scans one platform per run,
+      # so each platform image gets its own SBOM and attestation.
+      #
+      # Input:  ghcr.io/owner/repo@sha256:aaaa...  (the multi-arch index)
+      # Output: images=[
+      #   {"ref": "ghcr.io/owner/repo@sha256:bbbb...", "platform": "linux-amd64"},
+      #   {"ref": "ghcr.io/owner/repo@sha256:cccc...", "platform": "linux-arm64"}
+      # ]
+      # A single-platform digest yields one entry with platform "single".
+      - name: Resolve the platform images
+        id: resolve
+        env:
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          # The signer identity names the ref the run started from. Only main
+          # and release tags may sign, so a branch run cannot.
+          if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "::error::SBOMs are signed from main or a v* tag only, not from $GITHUB_REF"
+            exit 1
+          fi
+          # Only this repository's images may be signed with its identity.
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [[ "$DIGEST" != "${image}@sha256:"* || ! "${DIGEST#"${image}@sha256:"}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Expected ${image}@sha256:<64 hex>, got: $DIGEST"
+            exit 1
+          fi
+          raw=$(docker buildx imagetools inspect --raw "$DIGEST")
+          images=$(jq -c --arg image "$image" --arg ref "$DIGEST" '
+            if .manifests then
+              [.manifests[]
+                # Skip BuildKit attestation manifests, which carry no platform.
+                | select(.platform.os and .platform.architecture and .platform.os != "unknown")
+                | {ref: ($image + "@" + .digest),
+                   platform: ([.platform.os, .platform.architecture, .platform.variant // empty] | join("-"))}]
+            else
+              [{ref: $ref, platform: "single"}]
+            end' <<< "$raw")
+          if [[ "$(jq length <<< "$images")" -eq 0 ]]; then
+            echo "::error::No platform images found in $DIGEST"
+            exit 1
+          fi
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
+  # Third-party code (Syft) runs here, in a job that can only read packages.
+  # A compromised Syft can then falsify an SBOM, but cannot push images or
+  # sign anything.
+  generate:
+    needs: platforms
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.platforms.outputs.images) }}
+    steps:
+      # The official Syft v1.57.1 image, pinned by digest so a moved tag or a
+      # replaced release asset cannot change what runs.
+      - name: Generate the SBOM
+        env:
+          SYFT_IMAGE: ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
+          IMAGE: ${{ matrix.image.ref }}
+          PLATFORM: ${{ matrix.image.platform }}
+        run: |
+          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.syft.json"
+          docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false -v "$PWD:/out" \
+            "$SYFT_IMAGE" "registry:${IMAGE}" -o "syft-json=/out/${file}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: sbom-${{ matrix.image.platform }}
+          path: "*.syft.json"
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: [platforms, generate]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.platforms.outputs.images) }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sbom-attest # zizmor: ignore[self-repository]
+        with:
+          image: ${{ matrix.image.ref }}
+          platform: ${{ matrix.image.platform }}
+
+  # Same steps as attest. GitHub has no documented way to skip an environment
+  # by expression, so every run outside a release uses a separate job that
+  # waits for the reviewers of sbom-manual.
+  attest-manual:
+    needs: [platforms, generate]
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    environment: sbom-manual
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.platforms.outputs.images) }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sbom-attest # zizmor: ignore[self-repository]
+        with:
+          image: ${{ matrix.image.ref }}
+          platform: ${{ matrix.image.platform }}
+
+  release-asset:
+    needs: attest
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: sbom
+          pattern: sbom-*
+          merge-multiple: true
+      - name: Upload the SBOMs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" sbom/*.syft.json --clobber --repo "$GITHUB_REPOSITORY"

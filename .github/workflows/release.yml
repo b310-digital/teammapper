@@ -4,6 +4,8 @@ on:
   release:
     types: [published]
 
+permissions: {}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -32,6 +34,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4
@@ -81,6 +85,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image: ${{ steps.digest.outputs.image }}
 
     steps:
       - name: Download digests
@@ -121,3 +127,26 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           docker buildx imagetools inspect "${IMAGE_REF}:${VERSION}"
+
+      # The SBOM workflow attests by digest, so a tag moved later cannot
+      # point the attestation at another image.
+      - name: Read the multi-arch digest
+        id: digest
+        env:
+          IMAGE_REF: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          digest=$(docker buildx imagetools inspect "${IMAGE_REF}:${VERSION}" --format '{{json .Manifest}}' | jq -r '.digest')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Unexpected digest: $digest"; exit 1; }
+          echo "image=${IMAGE_REF}@${digest}" >> "$GITHUB_OUTPUT"
+
+  sbom:
+    needs: merge
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/sbom.yml # zizmor: ignore[self-repository]
+    with:
+      digest: ${{ needs.merge.outputs.image }}
