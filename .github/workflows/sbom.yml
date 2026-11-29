@@ -26,6 +26,13 @@ jobs:
     steps:
       # A multi-arch digest names an index. Syft scans one platform per run,
       # so each platform image gets its own SBOM and attestation.
+      #
+      # Input:  ghcr.io/owner/repo@sha256:aaaa...  (the multi-arch index)
+      # Output: images=[
+      #   {"ref": "ghcr.io/owner/repo@sha256:bbbb...", "platform": "linux-amd64"},
+      #   {"ref": "ghcr.io/owner/repo@sha256:cccc...", "platform": "linux-arm64"}
+      # ]
+      # A single-platform digest yields one entry with platform "single".
       - name: Resolve the platform images
         id: resolve
         env:
