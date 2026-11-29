@@ -144,7 +144,7 @@ jobs:
     needs: merge
     permissions:
       contents: write
-      packages: write
+      packages: read
       id-token: write
       attestations: write
     uses: ./.github/workflows/sbom.yml # zizmor: ignore[self-repository]

@@ -104,7 +104,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
       id-token: write
       attestations: write
     strategy:
@@ -130,7 +129,6 @@ jobs:
     environment: sbom-manual
     permissions:
       contents: read
-      packages: write
       id-token: write
       attestations: write
     strategy:
