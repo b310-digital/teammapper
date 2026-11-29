@@ -67,8 +67,39 @@ jobs:
           fi
           echo "images=$images" >> "$GITHUB_OUTPUT"
 
-  attest:
+  # Third-party code (Syft) runs here, in a job that can only read packages.
+  # A compromised Syft can then falsify an SBOM, but cannot push images or
+  # sign anything.
+  generate:
     needs: platforms
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.platforms.outputs.images) }}
+    steps:
+      # The official Syft v1.57.1 image, pinned by digest so a moved tag or a
+      # replaced release asset cannot change what runs.
+      - name: Generate the SBOM
+        env:
+          SYFT_IMAGE: ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
+          IMAGE: ${{ matrix.image.ref }}
+          PLATFORM: ${{ matrix.image.platform }}
+        run: |
+          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.syft.json"
+          docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false -v "$PWD:/out" \
+            "$SYFT_IMAGE" "registry:${IMAGE}" -o "syft-json=/out/${file}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: sbom-${{ matrix.image.platform }}
+          path: "*.syft.json"
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: [platforms, generate]
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
@@ -93,7 +124,7 @@ jobs:
   # by expression, so every run outside a release uses a separate job that
   # waits for the reviewers of sbom-manual.
   attest-manual:
-    needs: platforms
+    needs: [platforms, generate]
     if: github.event_name != 'release'
     runs-on: ubuntu-latest
     environment: sbom-manual
