@@ -12,8 +12,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # Only GitHub's and Docker's actions run here, because this job can push
-    # images and sign.
+    # Only GitHub's actions run here, because this job can sign.
     - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
       with:
         name: sbom-${{ inputs.platform }}
@@ -31,22 +30,15 @@ runs:
           echo "file=${GITHUB_REPOSITORY#*/}-${PLATFORM}.syft.json"
         } >> "$GITHUB_OUTPUT"
 
-    # push-to-registry writes the attestation next to the image in GHCR.
-    # The action logs out again when the job ends.
-    - uses: docker/login-action@b45d80f862d83dbcd57f89517bcf500b2ab88fb2 # v4
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-
-    # Signs keyless with Sigstore and stores the attestation in GitHub and in
-    # the registry.
+    # Signs keyless with Sigstore and stores the attestation in GitHub's
+    # attestation store only. A copy in GHCR would add a sha256-<digest>
+    # version to the package per platform image, and nothing reads it.
     - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
       with:
         subject-name: ${{ steps.ref.outputs.name }}
         subject-digest: ${{ steps.ref.outputs.digest }}
         predicate-type: https://syft.dev/bom
         predicate-path: ${{ steps.ref.outputs.file }}
-        push-to-registry: true
+        push-to-registry: false
         # A storage record needs artifact-metadata: write, which no job grants.
         create-storage-record: false
