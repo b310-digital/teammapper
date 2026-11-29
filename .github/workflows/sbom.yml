@@ -88,13 +88,34 @@ jobs:
           IMAGE: ${{ matrix.image.ref }}
           PLATFORM: ${{ matrix.image.platform }}
         run: |
-          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.syft.json"
+          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
           docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false -v "$PWD:/out" \
-            "$SYFT_IMAGE" "registry:${IMAGE}" -o "syft-json=/out/${file}"
+            "$SYFT_IMAGE" "registry:${IMAGE}" -o "cyclonedx-json=/out/${file}"
+
+      # Keeps maintainer names but no email addresses in the public SBOM.
+      # "Jane Doe <jane@example.com>" becomes "Jane Doe". Grype reads neither field.
+      - name: Strip email addresses from the SBOM
+        env:
+          PLATFORM: ${{ matrix.image.platform }}
+        run: |
+          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
+          jq '
+            def strip_email:
+              gsub("\\s*[<(]?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}[>)]?"; "")
+              | gsub("^[\\s,]+|[\\s,]+$"; "");
+            walk(if type == "object" then
+              reduce ("author", "publisher") as $key (.;
+                if (.[$key] | type) == "string" then
+                  .[$key] |= strip_email
+                  | if .[$key] == "" then del(.[$key]) else . end
+                else . end)
+            else . end)
+          ' "$file" > "${file}.tmp"
+          mv "${file}.tmp" "$file"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: sbom-${{ matrix.image.platform }}
-          path: "*.syft.json"
+          path: "*.cdx.json"
           if-no-files-found: error
           retention-days: 7
 
@@ -122,6 +143,8 @@ jobs:
   # Same steps as attest. GitHub has no documented way to skip an environment
   # by expression, so every run outside a release uses a separate job that
   # waits for the reviewers of sbom-manual.
+  # A branch can drop the ref check above, so sbom-manual also allows only main
+  # and v* tags, a rule stored in the repository settings.
   attest-manual:
     needs: [platforms, generate]
     if: github.event_name != 'release'
@@ -160,4 +183,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" sbom/*.syft.json --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" sbom/*.cdx.json --clobber --repo "$GITHUB_REPOSITORY"

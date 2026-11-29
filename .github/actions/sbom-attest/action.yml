@@ -27,7 +27,7 @@ runs:
         {
           echo "name=${IMAGE%@*}"
           echo "digest=${IMAGE#*@}"
-          echo "file=${GITHUB_REPOSITORY#*/}-${PLATFORM}.syft.json"
+          echo "file=${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
         } >> "$GITHUB_OUTPUT"
 
     # Signs keyless with Sigstore and stores the attestation in GitHub's
@@ -37,7 +37,8 @@ runs:
       with:
         subject-name: ${{ steps.ref.outputs.name }}
         subject-digest: ${{ steps.ref.outputs.digest }}
-        predicate-type: https://syft.dev/bom
+        # Unversioned, so a Syft upgrade keeps the type verifiers pin.
+        predicate-type: https://cyclonedx.org/bom
         predicate-path: ${{ steps.ref.outputs.file }}
         push-to-registry: false
         # A storage record needs artifact-metadata: write, which no job grants.
