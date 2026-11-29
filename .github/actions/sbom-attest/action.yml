@@ -19,6 +19,8 @@ runs:
         IMAGE: ${{ inputs.image }}
         PLATFORM: ${{ inputs.platform }}
       run: |
+        # Defense in depth: the label becomes a file and artifact name.
+        [[ "$PLATFORM" =~ ^[a-z0-9._-]+$ ]] || { echo "::error::Unexpected platform name"; exit 1; }
         {
           echo "name=${IMAGE%@*}"
           echo "digest=${IMAGE#*@}"
@@ -39,11 +41,12 @@ runs:
         upload-release-assets: false
 
     # push-to-registry writes the attestation next to the image in GHCR.
-    - name: Log in to GHCR
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+    # The action logs out again when the job ends.
+    - uses: docker/login-action@b45d80f862d83dbcd57f89517bcf500b2ab88fb2 # v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
 
     # Signs keyless with Sigstore, like cosign attest, and stores the
     # attestation in GitHub and in the registry.
@@ -54,6 +57,8 @@ runs:
         predicate-type: https://syft.dev/bom
         predicate-path: ${{ steps.ref.outputs.file }}
         push-to-registry: true
+        # A storage record needs artifact-metadata: write, which no job grants.
+        create-storage-record: false
 
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
       with:
