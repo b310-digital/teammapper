@@ -148,3 +148,40 @@ Rejected map update on map <mapId>: reason=<reason> bytes=<bytes> clients=<count
 
 The backend writes at most one line per map and reason per minute. It logs
 other socket faults at ERROR.
+
+## Verifying the image SBOM
+
+Every release attaches a CycloneDX JSON SBOM per platform image, such as
+`teammapper-linux-amd64.cdx.json`, and signs it as an attestation on that
+platform image's digest. The attestation is signed by
+`.github/workflows/sbom.yml` from the release tag.
+
+List the platform image digests of a release:
+
+```bash
+docker buildx imagetools inspect ghcr.io/b310-digital/teammapper:v<version>
+```
+
+Verify the attestation of one platform image. `--source-ref` rejects an
+attestation signed from any other ref, such as a branch:
+
+```bash
+gh attestation verify oci://ghcr.io/b310-digital/teammapper@sha256:<platform digest> \
+  --repo b310-digital/teammapper \
+  --predicate-type https://cyclonedx.org/bom \
+  --signer-workflow b310-digital/teammapper/.github/workflows/sbom.yml \
+  --source-ref refs/tags/v<version>
+```
+
+An SBOM signed by a manual run carries `refs/heads/main` or a `v*` tag as its
+source ref instead. Pass that ref to `--source-ref`.
+
+Download the SBOMs of a release and scan one with Grype:
+
+```bash
+gh release download v<version> --repo b310-digital/teammapper --pattern '*.cdx.json'
+```
+
+```bash
+grype sbom:teammapper-linux-amd64.cdx.json
+```
