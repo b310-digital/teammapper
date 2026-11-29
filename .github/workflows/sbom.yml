@@ -58,12 +58,6 @@ jobs:
             echo "::error::No platform images found in $DIGEST"
             exit 1
           fi
-          # The platform comes from the image index and becomes a file and
-          # artifact name, so it must be a plain label.
-          if ! jq -e 'all(.platform | test("^[a-z0-9._-]+$"))' <<< "$images" > /dev/null; then
-            echo "::error::Unexpected platform name in $DIGEST"
-            exit 1
-          fi
           echo "images=$images" >> "$GITHUB_OUTPUT"
 
   attest:

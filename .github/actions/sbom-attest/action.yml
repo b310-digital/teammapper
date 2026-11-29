@@ -19,8 +19,6 @@ runs:
         IMAGE: ${{ inputs.image }}
         PLATFORM: ${{ inputs.platform }}
       run: |
-        # Defense in depth: the label becomes a file and artifact name.
-        [[ "$PLATFORM" =~ ^[a-z0-9._-]+$ ]] || { echo "::error::Unexpected platform name"; exit 1; }
         {
           echo "name=${IMAGE%@*}"
           echo "digest=${IMAGE#*@}"
