@@ -44,13 +44,10 @@
     "test:e2e:offline": "npx playwright test --config playwright.offline.config.ts"
   },
   "dependencies": {
-    "@angular-devkit/build-angular": "21.2.24",
     "@angular/animations": "21.2.25",
     "@angular/cdk": "21.2.14",
-    "@angular/cli": "21.2.24",
     "@angular/common": "21.2.25",
     "@angular/compiler": "21.2.25",
-    "@angular/compiler-cli": "21.2.25",
     "@angular/core": "21.2.25",
     "@angular/forms": "21.2.25",
     "@angular/material": "21.2.14",
@@ -84,8 +81,11 @@
   },
   "devDependencies": {
     "@angular-builders/jest": "^21.0.4",
+    "@angular-devkit/build-angular": "21.2.24",
     "@angular-eslint/builder": "21.4.0",
     "@angular-eslint/schematics": "21.4.0",
+    "@angular/cli": "21.2.24",
+    "@angular/compiler-cli": "21.2.25",
     "@angular/language-service": "21.2.25",
     "@compodoc/compodoc": "^1.2.1",
     "@eslint/js": "^10.0.1",
