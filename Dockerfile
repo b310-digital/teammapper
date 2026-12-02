@@ -45,7 +45,8 @@ FROM base AS development
 FROM base AS production
 
 USER root
-RUN apk add --no-cache tini postgresql-client
+RUN apk upgrade --no-cache zlib \
+ && apk add --no-cache tini postgresql-client
 USER node
 
 ENV NODE_ENV=production
