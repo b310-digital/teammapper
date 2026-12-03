@@ -163,6 +163,10 @@ The SBOM lists those packages from there.
 
 The SBOM contains the packages of the runtime image and the bundled frontend
 packages. It leaves out build and development dependencies.
+It lists packages only, without the files of the image, and names
+`post-build` as its lifecycle phase. An import path that holds its own
+`package.json` inside an npm package, such as `rxjs/operators`, is left out,
+because the package itself is listed.
 
 Its root component is the application TeamMapper, with the release tag as
 version, the license `MIT` and the package URL
