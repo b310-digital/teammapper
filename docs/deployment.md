@@ -170,6 +170,10 @@ version, the license `MIT` and the package URL
 supplier and as author of the SBOM. The platform image and its digest follow
 as the first entry of the component list.
 
+The release run fails before signing when an SBOM is not CycloneDX JSON or
+lacks the packages `teammapper-backend` or `teammapper-frontend`. After the
+upload, the run fails when the release lacks the SBOM of a built platform.
+
 List the platform image digests of a release:
 
 ```bash
