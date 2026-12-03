@@ -157,7 +157,8 @@ platform image's digest. The attestation is signed by
 `.github/workflows/sbom.yml` from the release tag.
 
 The frontend runs as a bundle, so the image also carries the `package.json` of
-each frontend runtime dependency in `/usr/share/teammapper/frontend-manifests`.
+the frontend and of each of its runtime dependencies in
+`/usr/share/teammapper/frontend-manifests`.
 The SBOM lists those packages from there.
 
 List the platform image digests of a release:
