@@ -38,6 +38,17 @@ RUN GENERATE_SOURCEMAP=false pnpm --filter teammapper-frontend run build:prod \
 
 RUN pnpm --filter teammapper-backend deploy --prod --legacy /home/node/deploy
 
+# The frontend ships as a bundle, so its packages leave no package.json in the
+# image and the SBOM scanner misses them. Keep only the package.json of each
+# runtime dependency, the workspace packages included.
+RUN set -o pipefail \
+ && pnpm --filter teammapper-frontend deploy --prod --legacy /home/node/frontend-deploy \
+ && cd /home/node/frontend-deploy \
+ && find node_modules/.pnpm -name package.json \
+  | grep -E '/node_modules/(@[^/]+/)?[^/@][^/]*/package\.json$' \
+  | tar -cf - -T - \
+  | (mkdir -p /home/node/frontend-manifests && tar -xf - -C /home/node/frontend-manifests)
+
 
 FROM base AS development
 
@@ -54,6 +65,7 @@ ENV APP_PROD_PATH=${APP_PATH}/teammapper
 WORKDIR $APP_PROD_PATH
 
 COPY --from=builder --chown=node:node /home/node/deploy/ ./
+COPY --from=builder /home/node/frontend-manifests/ /usr/share/teammapper/frontend-manifests/
 COPY --chown=node:node teammapper-backend/config ./config
 COPY --chown=node:node --chmod=755 entrypoint.prod.sh ./
 

@@ -1,6 +1,7 @@
 {
   "name": "@teammapper/shared",
   "version": "0.0.1",
+  "license": "MIT",
   "private": false,
   "description": "Cross-stack domain models, validation schemas, and algorithms for TeamMapper",
   "sideEffects": false,
