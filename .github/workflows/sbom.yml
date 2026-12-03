@@ -159,6 +159,23 @@ jobs:
             else . end)
           ' "$file" > "${file}.tmp"
           mv "${file}.tmp" "$file"
+
+      # Runs here, in the job that cannot sign, so a broken SBOM stops the run
+      # before the attest jobs start. jq exits with an error on invalid JSON.
+      - name: Validate the SBOM
+        env:
+          PLATFORM: ${{ matrix.image.platform }}
+        run: |
+          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
+          jq -e '
+            .bomFormat == "CycloneDX"
+            and ([.components[].name] as $names
+              | all("teammapper-backend", "teammapper-frontend"; IN($names[])))
+          ' "$file" > /dev/null || {
+            echo "::error::${file} is not a CycloneDX SBOM that lists teammapper-backend and teammapper-frontend"
+            exit 1
+          }
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: sbom-${{ matrix.image.platform }}
@@ -231,3 +248,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" sbom/*.cdx.json --clobber --repo "$GITHUB_REPOSITORY"
+
+  # A platform whose SBOM never reached the release fails the run here.
+  release-check:
+    needs: [platforms, release-asset]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check the release for one SBOM per platform
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          IMAGES: ${{ needs.platforms.outputs.images }}
+        run: |
+          assets=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
+            --jq '[.assets[] | select(.state == "uploaded" and .size > 0) | .name]')
+          missing=$(jq -r --arg name "${GITHUB_REPOSITORY#*/}" --argjson assets "$assets" '
+            .[] | "\($name)-\(.platform).cdx.json" | select(IN($assets[]) | not)' <<< "$IMAGES")
+          if [[ -n "$missing" ]]; then
+            while read -r file; do
+              echo "::error::Release ${TAG} lacks the SBOM ${file}"
+            done <<< "$missing"
+            exit 1
+          fi
