@@ -18,6 +18,11 @@ RUN corepack prepare pnpm@${PNPM_VERSION} --activate
 
 FROM base AS builder
 
+# jq reads the dependency tree for the frontend SBOM manifests below.
+USER root
+RUN apk add --no-cache jq
+USER node
+
 ENV APP_BACKEND_PATH=${APP_PATH}/teammapper-backend
 ENV APP_FRONTEND_PATH=${APP_PATH}/teammapper-frontend
 
@@ -39,13 +44,15 @@ RUN GENERATE_SOURCEMAP=false pnpm --filter teammapper-frontend run build:prod \
 RUN pnpm --filter teammapper-backend deploy --prod --legacy /home/node/deploy
 
 # The frontend ships as a bundle, so its packages leave no package.json in the
-# image and the SBOM scanner misses them. Keep only the package.json of each
-# runtime dependency, the workspace packages included.
+# image and the SBOM scanner misses them. Keep only the package.json of the
+# frontend and of each runtime dependency, the workspace packages included.
+# The filter reads the `dependencies` of the JSON tree, because the flat
+# `--parseable` list also names the dev dependencies of the workspace root.
 RUN set -o pipefail \
- && pnpm --filter teammapper-frontend deploy --prod --legacy /home/node/frontend-deploy \
- && cd /home/node/frontend-deploy \
- && find node_modules/.pnpm -name package.json \
-  | grep -E '/node_modules/(@[^/]+/)?[^/@][^/]*/package\.json$' \
+ && pnpm --filter teammapper-frontend list --prod --depth Infinity --json \
+  | jq -r 'def paths: .path, (.dependencies // {} | .[] | paths); .[] | paths' \
+  | sed -e "s#^$APP_PATH/##" -e 's#$#/package.json#' \
+  | sort -u \
   | tar -cf - -T - \
   | (mkdir -p /home/node/frontend-manifests && tar -xf - -C /home/node/frontend-manifests)
 
