@@ -92,6 +92,53 @@ jobs:
           docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false -v "$PWD:/out" \
             "$SYFT_IMAGE" "registry:${IMAGE}" -o "cyclonedx-json=/out/${file}"
 
+      # Syft describes the scanned image as the root component and names no
+      # supplier and no author, both NTIA minimum elements. The application
+      # becomes the root, and the image moves into the component list, so the
+      # SBOM still names it and its digest.
+      #
+      # A release names the root by its tag. Any other run scans a digest that
+      # belongs to no known tag, so the digest is the version and no package
+      # URL is set.
+      - name: Describe TeamMapper as the root component
+        env:
+          IMAGE: ${{ matrix.image.ref }}
+          PLATFORM: ${{ matrix.image.platform }}
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+        run: |
+          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
+          jq --arg repository "${GITHUB_REPOSITORY,,}" \
+             --arg image "${IMAGE%@*}" \
+             --arg digest "${IMAGE#*@}" \
+             --arg tag "$RELEASE_TAG" '
+            {name: "b310 digital", url: ["https://b310.de"]} as $supplier
+            | ($repository | split("/")[1]) as $name
+            | (.metadata.component["bom-ref"] // ($image + "@" + $digest)) as $image_ref
+            | {
+                type: "container",
+                "bom-ref": $image_ref,
+                name: $image,
+                version: $digest,
+                purl: ("pkg:oci/" + $name + "@" + ($digest | @uri) + "?repository_url=" + $image)
+              } as $image_component
+            | ({
+                type: "application",
+                "bom-ref": $name,
+                supplier: $supplier,
+                name: $name,
+                version: (if $tag != "" then $tag else $digest end),
+                licenses: [{license: {id: "MIT"}}]
+              }
+              + if $tag != "" then {purl: ("pkg:github/" + $repository + "@" + $tag)} else {} end
+              ) as $root
+            | .metadata.component = $root
+            | .metadata.supplier = $supplier
+            | .metadata.authors = [{name: $supplier.name}]
+            | .components = [$image_component] + (.components // [])
+            | .dependencies = [{ref: $root["bom-ref"], dependsOn: [$image_ref]}] + (.dependencies // [])
+          ' "$file" > "${file}.tmp"
+          mv "${file}.tmp" "$file"
+
       # Keeps maintainer names but no email addresses in the public SBOM.
       # "Jane Doe <jane@example.com>" becomes "Jane Doe". Grype reads neither field.
       - name: Strip email addresses from the SBOM

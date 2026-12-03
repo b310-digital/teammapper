@@ -161,6 +161,15 @@ the frontend and of each of its runtime dependencies in
 `/usr/share/teammapper/frontend-manifests`.
 The SBOM lists those packages from there.
 
+The SBOM contains the packages of the runtime image and the bundled frontend
+packages. It leaves out build and development dependencies.
+
+Its root component is the application TeamMapper, with the release tag as
+version, the license `MIT` and the package URL
+`pkg:github/b310-digital/teammapper@v<version>`. b310 digital is named as
+supplier and as author of the SBOM. The platform image and its digest follow
+as the first entry of the component list.
+
 List the platform image digests of a release:
 
 ```bash
