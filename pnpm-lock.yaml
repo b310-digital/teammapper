@@ -33,7 +33,7 @@ overrides:
   '@babel/core@>=7.0.0 <7.29.6': '>=7.29.6 <8.0.0'
   piscina@>=5.0.0-alpha.0 <5.3.2: '>=5.3.2 <6.0.0'
   vite@>=7.0.0 <7.3.7: '>=7.3.7 <8.0.0'
-  dompurify@>=3.0.0 <3.4.17: '>=3.4.17 <4.0.0'
+  dompurify@>=3.0.0 <3.5.0: '>=3.5.0 <4.0.0'
   websocket-driver@<0.8.0: '>=0.8.0 <0.9.0'
   brace-expansion@<1.1.21: '>=1.1.21 <2.0.0'
   brace-expansion@>=2.0.0 <2.1.7: '>=2.1.7 <3.0.0'
@@ -71,8 +71,8 @@ importers:
   packages/mermaid-mindmap-parser:
     dependencies:
       dompurify:
-        specifier: 3.4.17
-        version: 3.4.17
+        specifier: 3.5.0
+        version: 3.5.0
     devDependencies:
       jison:
         specifier: 0.4.18
@@ -93,8 +93,8 @@ importers:
         specifier: 7.9.0
         version: 7.9.0
       dompurify:
-        specifier: 3.4.17
-        version: 3.4.17
+        specifier: 3.5.0
+        version: 3.5.0
       uuid:
         specifier: 13.0.2
         version: 13.0.2
@@ -405,8 +405,8 @@ importers:
         specifier: ^16.0.1
         version: 16.0.1
       dompurify:
-        specifier: 3.4.17
-        version: 3.4.17
+        specifier: 3.5.0
+        version: 3.5.0
       jspdf:
         specifier: ^4.2.1
         version: 4.2.1
@@ -4855,8 +4855,8 @@ packages:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -13628,7 +13628,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
-  dompurify@3.4.17:
+  dompurify@3.5.0:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -15400,7 +15400,7 @@ snapshots:
     optionalDependencies:
       canvg: 3.0.11
       core-js: 3.49.0
-      dompurify: 3.4.17
+      dompurify: 3.5.0
       html2canvas: 1.4.1
 
   jwa@2.0.1:
