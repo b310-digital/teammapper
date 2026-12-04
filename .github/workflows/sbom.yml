@@ -148,10 +148,7 @@ jobs:
       # rxjs/operators inside rxjs. Syft lists each as a package with the
       # version UNKNOWN and no license. The package itself is listed with its
       # version, so the import paths are dropped.
-      #
-      # Syft finds the Node.js runtime by its binary, which states neither
-      # license nor supplier.
-      - name: Drop import path entries and complete the Node.js runtime
+      - name: Drop import path entries
         env:
           PLATFORM: ${{ matrix.image.platform }}
         run: |
@@ -164,12 +161,7 @@ jobs:
                 and (.name | split("/") as $parts
                   | any(range(1; $parts | length); $parts[:.] | join("/") | IN($packages[])));
             [.components[] | select(is_import_path) | .["bom-ref"]] as $dropped
-            | .components |= map(
-                select(is_import_path | not)
-                | if (.purl // "") | startswith("pkg:generic/node@") then
-                    .licenses = [{license: {id: "MIT"}}]
-                    | .supplier = {name: "OpenJS Foundation", url: ["https://openjsf.org"]}
-                  else . end)
+            | .components |= map(select(is_import_path | not))
             | .dependencies |= map(
                 select(.ref | IN($dropped[]) | not)
                 | if .dependsOn then .dependsOn -= $dropped else . end)
