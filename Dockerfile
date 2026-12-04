@@ -60,11 +60,31 @@ RUN set -o pipefail \
 FROM base AS development
 
 
-FROM base AS production
+# The production image starts from plain Alpine and receives only what the
+# container runs. The official Node.js image also carries npm and yarn, which
+# nothing here calls, and scanners report their CVEs for every release.
+FROM alpine:${ALPINE_VERSION} AS production
 
-USER root
+ENV APP_PATH=/home/node/app
+
+# libstdc++ is the C++ runtime the node binary links against. The user and the
+# group match the ones of the official Node.js image.
 RUN apk upgrade --no-cache zlib \
- && apk add --no-cache tini postgresql-client
+ && apk add --no-cache libstdc++ tini postgresql-client \
+ && addgroup -g 1000 node \
+ && adduser -u 1000 -G node -s /bin/sh -D node \
+ && install -d -o node -g node $APP_PATH
+
+# The binary the build stages ran, so NODE_VERSION sets the version once.
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
+
+# The entrypoint and the maintenance commands in the README run their scripts
+# through pnpm. Corepack is the pnpm command, and it loads the pnpm that the
+# base stage stored in the home directory of the user.
+COPY --from=base /usr/local/lib/node_modules/corepack/ /usr/local/lib/node_modules/corepack/
+COPY --from=base --chown=node:node /home/node/.cache/node/corepack/ /home/node/.cache/node/corepack/
+RUN ln -s ../lib/node_modules/corepack/dist/pnpm.js /usr/local/bin/pnpm
+
 USER node
 
 ENV NODE_ENV=production
