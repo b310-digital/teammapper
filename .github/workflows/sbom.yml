@@ -82,6 +82,8 @@ jobs:
     steps:
       # The official Syft v1.57.1 image, pinned by digest so a moved tag or a
       # replaced release asset cannot change what runs.
+      # Syft lists no files: a file entry hashes one file of the image and
+      # identifies no package, so no scanner matches on it.
       - name: Generate the SBOM
         env:
           SYFT_IMAGE: ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
@@ -89,7 +91,8 @@ jobs:
           PLATFORM: ${{ matrix.image.platform }}
         run: |
           file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
-          docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false -v "$PWD:/out" \
+          docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false \
+            -e SYFT_FILE_METADATA_SELECTION=none -v "$PWD:/out" \
             "$SYFT_IMAGE" "registry:${IMAGE}" -o "cyclonedx-json=/out/${file}"
 
       # Syft describes the scanned image as the root component and names no
@@ -134,8 +137,34 @@ jobs:
             | .metadata.component = $root
             | .metadata.supplier = $supplier
             | .metadata.authors = [{name: $supplier.name}]
+            # Syft scans the built image.
+            | .metadata.lifecycles = [{phase: "post-build"}]
             | .components = [$image_component] + (.components // [])
             | .dependencies = [{ref: $root["bom-ref"], dependsOn: [$image_ref]}] + (.dependencies // [])
+          ' "$file" > "${file}.tmp"
+          mv "${file}.tmp" "$file"
+
+      # Some npm packages hold a package.json per import path, such as
+      # rxjs/operators inside rxjs. Syft lists each as a package with the
+      # version UNKNOWN and no license. The package itself is listed with its
+      # version, so the import paths are dropped.
+      - name: Drop import path entries
+        env:
+          PLATFORM: ${{ matrix.image.platform }}
+        run: |
+          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
+          jq '
+            def is_npm: (.purl // "") | startswith("pkg:npm/");
+            ([.components[] | select(is_npm and .version != "UNKNOWN") | .name] | unique) as $packages
+            | def is_import_path:
+                is_npm and .version == "UNKNOWN"
+                and (.name | split("/") as $parts
+                  | any(range(1; $parts | length); $parts[:.] | join("/") | IN($packages[])));
+            [.components[] | select(is_import_path) | .["bom-ref"]] as $dropped
+            | .components |= map(select(is_import_path | not))
+            | .dependencies |= map(
+                select(.ref | IN($dropped[]) | not)
+                | if .dependsOn then .dependsOn -= $dropped else . end)
           ' "$file" > "${file}.tmp"
           mv "${file}.tmp" "$file"
 
