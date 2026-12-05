@@ -1,6 +1,6 @@
 .dockerignore
 .editorconfig
-.env*
+**/.env*
 .git
 .github
 .gitignore

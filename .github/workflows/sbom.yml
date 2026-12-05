@@ -1,13 +1,12 @@
 name: SBOM
 
+# Generates, signs and publishes a CycloneDX SBOM per platform image. Only the
+# release workflow calls it, so every SBOM belongs to a published release.
+# This file is identical in every repository. The repository-specific values
+# (supplier, license, images, required packages) come from .github/sbom.json.
+
 on:
   workflow_call:
-    inputs:
-      digest:
-        description: Image reference with digest, such as ghcr.io/owner/repo@sha256:...
-        required: true
-        type: string
-  workflow_dispatch:
     inputs:
       digest:
         description: Image reference with digest, such as ghcr.io/owner/repo@sha256:...
@@ -20,38 +19,61 @@ jobs:
   platforms:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       packages: read
     outputs:
       images: ${{ steps.resolve.outputs.images }}
+      supplier: ${{ steps.resolve.outputs.supplier }}
+      license: ${{ steps.resolve.outputs.license }}
     steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/sbom.json
+          sparse-checkout-cone-mode: false
+
       # A multi-arch digest names an index. Syft scans one platform per run,
       # so each platform image gets its own SBOM and attestation.
       #
       # Input:  ghcr.io/owner/repo@sha256:aaaa...  (the multi-arch index)
       # Output: images=[
-      #   {"ref": "ghcr.io/owner/repo@sha256:bbbb...", "platform": "linux-amd64"},
-      #   {"ref": "ghcr.io/owner/repo@sha256:cccc...", "platform": "linux-arm64"}
+      #   {"ref": "ghcr.io/owner/repo@sha256:bbbb...", "platform": "linux-amd64", "name": "repo", "requiredPackages": [...]},
+      #   {"ref": "ghcr.io/owner/repo@sha256:cccc...", "platform": "linux-arm64", "name": "repo", "requiredPackages": [...]}
       # ]
       # A single-platform digest yields one entry with platform "single".
       - name: Resolve the platform images
         id: resolve
         env:
           DIGEST: ${{ inputs.digest }}
+          EVENT: ${{ github.event_name }}
         run: |
-          # The signer identity names the ref the run started from. Only main
-          # and release tags may sign, so a branch run cannot.
-          if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != refs/tags/v* ]]; then
-            echo "::error::SBOMs are signed from main or a v* tag only, not from $GITHUB_REF"
+          # The signer identity names the ref the run started from. Only a
+          # published release with a version tag, such as v1.2.3 or 1.2.3, may
+          # sign.
+          if [[ "$EVENT" != release || ! "$GITHUB_REF" =~ ^refs/tags/v?[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "::error::SBOMs are signed from a release tag only, not from $EVENT on $GITHUB_REF"
             exit 1
           fi
-          # Only this repository's images may be signed with its identity.
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          if [[ "$DIGEST" != "${image}@sha256:"* || ! "${DIGEST#"${image}@sha256:"}" =~ ^[0-9a-f]{64}$ ]]; then
+          config=.github/sbom.json
+          # Only the images that sbom.json lists may be signed, and each of them
+          # must belong to this repository.
+          repo_image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          entry=$(jq -c --arg digest "$DIGEST" --arg repo_image "$repo_image" '
+            [.images[]
+              | select(.image == $repo_image or (.image | startswith($repo_image + "/")))
+              | select(.image as $image | $digest | startswith($image + "@sha256:"))]
+            | first // empty' "$config")
+          if [[ -z "$entry" ]]; then
+            echo "::error::$DIGEST names no image of ${config} under ${repo_image}"
+            exit 1
+          fi
+          image=$(jq -r '.image' <<< "$entry")
+          if [[ ! "${DIGEST#"${image}@sha256:"}" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::Expected ${image}@sha256:<64 hex>, got: $DIGEST"
             exit 1
           fi
           raw=$(docker buildx imagetools inspect --raw "$DIGEST")
-          images=$(jq -c --arg image "$image" --arg ref "$DIGEST" '
+          images=$(jq -c --arg image "$image" --arg ref "$DIGEST" --argjson entry "$entry" '
             if .manifests then
               [.manifests[]
                 # Skip BuildKit attestation manifests, which carry no platform.
@@ -60,12 +82,17 @@ jobs:
                    platform: ([.platform.os, .platform.architecture, .platform.variant // empty] | join("-"))}]
             else
               [{ref: $ref, platform: "single"}]
-            end' <<< "$raw")
+            end
+            | map(. + {name: $entry.name, requiredPackages: $entry.requiredPackages})' <<< "$raw")
           if [[ "$(jq length <<< "$images")" -eq 0 ]]; then
             echo "::error::No platform images found in $DIGEST"
             exit 1
           fi
-          echo "images=$images" >> "$GITHUB_OUTPUT"
+          {
+            echo "images=$images"
+            echo "supplier=$(jq -c '.supplier' "$config")"
+            echo "license=$(jq -r '.license' "$config")"
+          } >> "$GITHUB_OUTPUT"
 
   # Third-party code (Syft) runs here, in a job that can only read packages.
   # A compromised Syft can then falsify an SBOM, but cannot push images or
@@ -79,6 +106,8 @@ jobs:
       fail-fast: false
       matrix:
         image: ${{ fromJSON(needs.platforms.outputs.images) }}
+    env:
+      FILE: ${{ matrix.image.name }}-${{ matrix.image.platform }}.cdx.json
     steps:
       # The official Syft v1.57.1 image, pinned by digest so a moved tag or a
       # replaced release asset cannot change what runs.
@@ -88,52 +117,48 @@ jobs:
         env:
           SYFT_IMAGE: ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
           IMAGE: ${{ matrix.image.ref }}
-          PLATFORM: ${{ matrix.image.platform }}
         run: |
-          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
           docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false \
             -e SYFT_FILE_METADATA_SELECTION=none -v "$PWD:/out" \
-            "$SYFT_IMAGE" "registry:${IMAGE}" -o "cyclonedx-json=/out/${file}"
+            "$SYFT_IMAGE" "registry:${IMAGE}" -o "cyclonedx-json=/out/${FILE}"
 
       # Syft describes the scanned image as the root component and names no
       # supplier and no author, both NTIA minimum elements. The application
       # becomes the root, and the image moves into the component list, so the
-      # SBOM still names it and its digest.
-      #
-      # A release names the root by its tag. Any other run scans a digest that
-      # belongs to no known tag, so the digest is the version and no package
-      # URL is set.
-      - name: Describe TeamMapper as the root component
+      # SBOM still names it and its digest. The release tag is the version.
+      - name: Describe the application as the root component
         env:
           IMAGE: ${{ matrix.image.ref }}
-          PLATFORM: ${{ matrix.image.platform }}
-          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+          NAME: ${{ matrix.image.name }}
+          SUPPLIER: ${{ needs.platforms.outputs.supplier }}
+          LICENSE: ${{ needs.platforms.outputs.license }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
           jq --arg repository "${GITHUB_REPOSITORY,,}" \
+             --arg name "$NAME" \
              --arg image "${IMAGE%@*}" \
              --arg digest "${IMAGE#*@}" \
+             --argjson supplier "$SUPPLIER" \
+             --arg license "$LICENSE" \
              --arg tag "$RELEASE_TAG" '
-            {name: "b310 digital", url: ["https://b310.de"]} as $supplier
-            | ($repository | split("/")[1]) as $name
+            ($supplier | {name, url: [.url]}) as $supplier
             | (.metadata.component["bom-ref"] // ($image + "@" + $digest)) as $image_ref
             | {
                 type: "container",
                 "bom-ref": $image_ref,
                 name: $image,
                 version: $digest,
-                purl: ("pkg:oci/" + $name + "@" + ($digest | @uri) + "?repository_url=" + $image)
+                purl: ("pkg:oci/" + ($image | split("/") | last) + "@" + ($digest | @uri) + "?repository_url=" + $image)
               } as $image_component
-            | ({
+            | {
                 type: "application",
                 "bom-ref": $name,
                 supplier: $supplier,
                 name: $name,
-                version: (if $tag != "" then $tag else $digest end),
-                licenses: [{license: {id: "MIT"}}]
-              }
-              + if $tag != "" then {purl: ("pkg:github/" + $repository + "@" + $tag)} else {} end
-              ) as $root
+                version: $tag,
+                licenses: [{license: {id: $license}}],
+                purl: ("pkg:github/" + $repository + "@" + $tag)
+              } as $root
             | .metadata.component = $root
             | .metadata.supplier = $supplier
             | .metadata.authors = [{name: $supplier.name}]
@@ -141,18 +166,15 @@ jobs:
             | .metadata.lifecycles = [{phase: "post-build"}]
             | .components = [$image_component] + (.components // [])
             | .dependencies = [{ref: $root["bom-ref"], dependsOn: [$image_ref]}] + (.dependencies // [])
-          ' "$file" > "${file}.tmp"
-          mv "${file}.tmp" "$file"
+          ' "$FILE" > "${FILE}.tmp"
+          mv "${FILE}.tmp" "$FILE"
 
       # Some npm packages hold a package.json per import path, such as
       # rxjs/operators inside rxjs. Syft lists each as a package with the
       # version UNKNOWN and no license. The package itself is listed with its
       # version, so the import paths are dropped.
       - name: Drop import path entries
-        env:
-          PLATFORM: ${{ matrix.image.platform }}
         run: |
-          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
           jq '
             def is_npm: (.purl // "") | startswith("pkg:npm/");
             ([.components[] | select(is_npm and .version != "UNKNOWN") | .name] | unique) as $packages
@@ -165,56 +187,67 @@ jobs:
             | .dependencies |= map(
                 select(.ref | IN($dropped[]) | not)
                 | if .dependsOn then .dependsOn -= $dropped else . end)
-          ' "$file" > "${file}.tmp"
-          mv "${file}.tmp" "$file"
+          ' "$FILE" > "${FILE}.tmp"
+          mv "${FILE}.tmp" "$FILE"
 
       # Keeps maintainer names but no email addresses in the public SBOM.
-      # "Jane Doe <jane@example.com>" becomes "Jane Doe". Grype reads neither field.
+      # "Jane Doe <jane@example.com>" becomes "Jane Doe" in author and
+      # publisher strings, and every email key goes, as in authors[] or a
+      # supplier contact. Grype reads none of these fields.
       - name: Strip email addresses from the SBOM
-        env:
-          PLATFORM: ${{ matrix.image.platform }}
         run: |
-          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
           jq '
             def strip_email:
               gsub("\\s*[<(]?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}[>)]?"; "")
               | gsub("^[\\s,]+|[\\s,]+$"; "");
             walk(if type == "object" then
-              reduce ("author", "publisher") as $key (.;
-                if (.[$key] | type) == "string" then
+              del(.email)
+              | reduce ("author", "publisher", "name") as $key (.;
+                if (.[$key] | type) == "string" and (.[$key] | test("@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")) then
                   .[$key] |= strip_email
                   | if .[$key] == "" then del(.[$key]) else . end
                 else . end)
             else . end)
-          ' "$file" > "${file}.tmp"
-          mv "${file}.tmp" "$file"
+          ' "$FILE" > "${FILE}.tmp"
+          mv "${FILE}.tmp" "$FILE"
 
       # Runs here, in the job that cannot sign, so a broken SBOM stops the run
       # before the attest jobs start. jq exits with an error on invalid JSON.
+      # requiredPackages names packages the scan must find, such as the
+      # application itself. A scan that misses them lists only OS packages.
       - name: Validate the SBOM
         env:
-          PLATFORM: ${{ matrix.image.platform }}
+          REQUIRED_PACKAGES: ${{ toJSON(matrix.image.requiredPackages) }}
         run: |
-          file="${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
-          jq -e '
+          jq -e --argjson required "$REQUIRED_PACKAGES" '
             .bomFormat == "CycloneDX"
-            and ([.components[].name] as $names
-              | all("teammapper-backend", "teammapper-frontend"; IN($names[])))
-          ' "$file" > /dev/null || {
-            echo "::error::${file} is not a CycloneDX SBOM that lists teammapper-backend and teammapper-frontend"
+            and ([.components[].name] as $names | all($required[]; IN($names[])))
+          ' "$FILE" > /dev/null || {
+            echo "::error::${FILE} is not a CycloneDX SBOM that lists all of: $(jq -r 'join(", ")' <<< "$REQUIRED_PACKAGES")"
             exit 1
           }
+          # No author, publisher, supplier or manufacturer field may keep an
+          # email address after the strip step. Other fields stay as they are:
+          # external references hold public repository links such as
+          # git+ssh://git@github.com/owner/repo.git and mailing lists.
+          emails=$(jq -r '
+            [.. | objects | (.author?, .authors?, .publisher?, .supplier?, .manufacturer?) | select(. != null)]
+            | [.. | strings | select(test("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"))]
+            | unique | .[]' "$FILE")
+          if [[ -n "$emails" ]]; then
+            echo "::error::${FILE} still holds email addresses in $(wc -l <<< "$emails") author or supplier fields"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: sbom-${{ matrix.image.platform }}
-          path: "*.cdx.json"
+          name: sbom-${{ matrix.image.name }}-${{ matrix.image.platform }}
+          path: ${{ env.FILE }}
           if-no-files-found: error
           retention-days: 7
 
   attest:
     needs: [platforms, generate]
-    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -231,46 +264,22 @@ jobs:
       - uses: ./.github/actions/sbom-attest # zizmor: ignore[self-repository]
         with:
           image: ${{ matrix.image.ref }}
-          platform: ${{ matrix.image.platform }}
-
-  # Same steps as attest. GitHub has no documented way to skip an environment
-  # by expression, so every run outside a release uses a separate job that
-  # waits for the reviewers of sbom-manual.
-  # A branch can drop the ref check above, so sbom-manual also allows only main
-  # and v* tags, a rule stored in the repository settings.
-  attest-manual:
-    needs: [platforms, generate]
-    if: github.event_name != 'release'
-    runs-on: ubuntu-latest
-    environment: sbom-manual
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    strategy:
-      fail-fast: false
-      matrix:
-        image: ${{ fromJSON(needs.platforms.outputs.images) }}
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/sbom-attest # zizmor: ignore[self-repository]
-        with:
-          image: ${{ matrix.image.ref }}
+          name: ${{ matrix.image.name }}
           platform: ${{ matrix.image.platform }}
 
   release-asset:
-    needs: attest
-    if: github.event_name == 'release'
+    needs: [platforms, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # A release workflow can call this workflow once per image, and all calls
+      # share the artifacts of the run. The pattern takes only this image's
+      # SBOMs, so no call uploads an SBOM before its own attest job signed it.
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           path: sbom
-          pattern: sbom-*
+          pattern: sbom-${{ fromJSON(needs.platforms.outputs.images)[0].name }}-*
           merge-multiple: true
       - name: Upload the SBOMs to the release
         env:
@@ -281,7 +290,6 @@ jobs:
   # A platform whose SBOM never reached the release fails the run here.
   release-check:
     needs: [platforms, release-asset]
-    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -294,8 +302,8 @@ jobs:
         run: |
           assets=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
             --jq '[.assets[] | select(.state == "uploaded" and .size > 0) | .name]')
-          missing=$(jq -r --arg name "${GITHUB_REPOSITORY#*/}" --argjson assets "$assets" '
-            .[] | "\($name)-\(.platform).cdx.json" | select(IN($assets[]) | not)' <<< "$IMAGES")
+          missing=$(jq -r --argjson assets "$assets" '
+            .[] | "\(.name)-\(.platform).cdx.json" | select(IN($assets[]) | not)' <<< "$IMAGES")
           if [[ -n "$missing" ]]; then
             while read -r file; do
               echo "::error::Release ${TAG} lacks the SBOM ${file}"
