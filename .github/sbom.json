@@ -1,0 +1,11 @@
+{
+  "supplier": { "name": "b310 digital", "url": "https://b310.de" },
+  "license": "MIT",
+  "images": [
+    {
+      "name": "teammapper",
+      "image": "ghcr.io/b310-digital/teammapper",
+      "requiredPackages": ["teammapper-backend", "teammapper-frontend"]
+    }
+  ]
+}

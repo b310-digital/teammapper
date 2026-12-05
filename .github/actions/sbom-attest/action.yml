@@ -5,6 +5,9 @@ inputs:
   image:
     description: Platform image reference with digest
     required: true
+  name:
+    description: Image name from .github/sbom.json, such as teammapper
+    required: true
   platform:
     description: Platform label from the platforms job, such as linux-amd64
     required: true
@@ -15,19 +18,20 @@ runs:
     # Only GitHub's actions run here, because this job can sign.
     - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
       with:
-        name: sbom-${{ inputs.platform }}
+        name: sbom-${{ inputs.name }}-${{ inputs.platform }}
 
     - name: Split the image reference
       id: ref
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
+        NAME: ${{ inputs.name }}
         PLATFORM: ${{ inputs.platform }}
       run: |
         {
           echo "name=${IMAGE%@*}"
           echo "digest=${IMAGE#*@}"
-          echo "file=${GITHUB_REPOSITORY#*/}-${PLATFORM}.cdx.json"
+          echo "file=${NAME}-${PLATFORM}.cdx.json"
         } >> "$GITHUB_OUTPUT"
 
     # Signs keyless with Sigstore and stores the attestation in GitHub's

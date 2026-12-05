@@ -175,8 +175,14 @@ supplier and as author of the SBOM. The platform image and its digest follow
 as the first entry of the component list.
 
 The release run fails before signing when an SBOM is not CycloneDX JSON or
-lacks the packages `teammapper-backend` or `teammapper-frontend`. After the
-upload, the run fails when the release lacks the SBOM of a built platform.
+lacks one of the `requiredPackages` in `.github/sbom.json`, which names
+`teammapper-backend` and `teammapper-frontend`. After the upload, the run
+fails when the release lacks the SBOM of a built platform.
+
+`.github/workflows/sbom.yml` and `.github/actions/sbom-attest/action.yml` are
+shared with other b310 and kitsteam repositories and stay identical across
+them. `.github/sbom.json` holds the values of this repository: supplier,
+license, image and required packages. Only the release workflow signs SBOMs.
 
 List the platform image digests of a release:
 
@@ -194,9 +200,6 @@ gh attestation verify oci://ghcr.io/b310-digital/teammapper@sha256:<platform dig
   --signer-workflow b310-digital/teammapper/.github/workflows/sbom.yml \
   --source-ref refs/tags/v<version>
 ```
-
-An SBOM signed by a manual run carries `refs/heads/main` or a `v*` tag as its
-source ref instead. Pass that ref to `--source-ref`.
 
 Download the SBOMs of a release and scan one with Grype:
 
