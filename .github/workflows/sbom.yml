@@ -128,8 +128,8 @@ jobs:
       # Syft lists no files: a file entry hashes one file of the image and
       # identifies no package, so no scanner matches on it.
       # The SBOM cataloger adds the packages of each SBOM file in the image,
-      # such as *.cdx.json. An image lists the packages of a bundle that way,
-      # because a bundle holds no package.json for the scan to find.
+      # such as *.cdx.json. A bundle contains no package.json, so an image
+      # build describes the packages of a bundle in such a file.
       - name: Generate the SBOM
         env:
           SYFT_IMAGE: ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060

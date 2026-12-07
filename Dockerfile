@@ -38,10 +38,10 @@ RUN GENERATE_SOURCEMAP=false pnpm --filter teammapper-frontend run build:prod \
 
 RUN pnpm --filter teammapper-backend deploy --prod --legacy /home/node/deploy
 
-# The frontend is deployed as a bundle, so its packages leave no package.json
-# in the image and the SBOM scanner misses them. pnpm writes the frontend and
-# its runtime dependencies, the workspace packages included, to a CycloneDX
-# file, which the scanner reads from the image.
+# The frontend is deployed as a bundle, so the image contains no package.json
+# of its packages and the SBOM scanner misses them. pnpm writes the frontend
+# and its runtime dependencies, the workspace packages included, to a
+# CycloneDX file, which the scanner reads from the image.
 RUN pnpm --filter teammapper-frontend sbom --prod --sbom-format cyclonedx \
   --sbom-type application --out /home/node/teammapper-frontend.cdx.json
 
@@ -77,9 +77,9 @@ RUN ln -s ../lib/node_modules/corepack/dist/pnpm.js /usr/local/bin/pnpm
 USER node
 
 ENV NODE_ENV=production
-# pnpm installs missing dependencies before it runs a script. The image holds
-# the complete installation, and a container start must not wait for the
-# package registry.
+# pnpm installs missing dependencies before it runs a script. The image
+# contains the complete installation, and a container start must not wait for
+# the package registry.
 ENV pnpm_config_verify_deps_before_run=false
 ENV APP_PROD_PATH=${APP_PATH}/teammapper
 WORKDIR $APP_PROD_PATH
