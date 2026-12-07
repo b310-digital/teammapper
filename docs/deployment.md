@@ -184,6 +184,12 @@ shared with other b310 and kitsteam repositories and stay identical across
 them. `.github/sbom.json` holds the values of this repository: supplier,
 license, image and required packages. Only the release workflow signs SBOMs.
 
+A release on a fork publishes the image without an SBOM and shows a warning,
+because the fork's `.github/sbom.json` still names the image and supplier of
+this repository. To turn the SBOM on, set `images[].image` to the fork's image
+and `supplier` to the fork's supplier. In any other repository, the release
+run fails when `.github/sbom.json` does not list the repository's image.
+
 List the platform image digests of a release:
 
 ```bash

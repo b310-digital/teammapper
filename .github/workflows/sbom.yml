@@ -2,6 +2,8 @@ name: SBOM
 
 # Generates, signs and publishes a CycloneDX SBOM per platform image. Only the
 # release workflow calls it, so every SBOM belongs to a published release.
+# On a fork whose .github/sbom.json does not list the built image, the platforms
+# job prints a warning and every other job is skipped.
 # This file is identical in every repository. The repository-specific values
 # (supplier, license, images, required packages) come from .github/sbom.json.
 
@@ -22,6 +24,7 @@ jobs:
       contents: read
       packages: read
     outputs:
+      image_listed: ${{ steps.resolve.outputs.image_listed }}
       images: ${{ steps.resolve.outputs.images }}
       supplier: ${{ steps.resolve.outputs.supplier }}
       license: ${{ steps.resolve.outputs.license }}
@@ -46,6 +49,7 @@ jobs:
         env:
           DIGEST: ${{ inputs.digest }}
           EVENT: ${{ github.event_name }}
+          FORK: ${{ github.event.repository.fork }}
         run: |
           # The signer identity names the ref the run started from. Only a
           # published release with a version tag, such as v1.2.3 or 1.2.3, may
@@ -64,6 +68,14 @@ jobs:
               | select(.image as $image | $digest | startswith($image + "@sha256:"))]
             | first // empty' "$config")
           if [[ -z "$entry" ]]; then
+            # A fork starts with the upstream configuration, which lists the
+            # upstream image and supplier. The fork's release publishes the
+            # fork's image without an SBOM.
+            if [[ "$FORK" == true ]]; then
+              echo "::warning file=${config}::No SBOM for this release: ${config} does not list the built image under ${repo_image}. To turn the SBOM on, set images[].image to ${repo_image} and supplier to the name and URL of this fork's supplier."
+              echo "image_listed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "::error::$DIGEST names no image of ${config} under ${repo_image}"
             exit 1
           fi
@@ -89,6 +101,7 @@ jobs:
             exit 1
           fi
           {
+            echo "image_listed=true"
             echo "images=$images"
             echo "supplier=$(jq -c '.supplier' "$config")"
             echo "license=$(jq -r '.license' "$config")"
@@ -99,6 +112,7 @@ jobs:
   # sign anything.
   generate:
     needs: platforms
+    if: needs.platforms.outputs.image_listed == 'true'
     runs-on: ubuntu-latest
     permissions:
       packages: read
@@ -248,6 +262,7 @@ jobs:
 
   attest:
     needs: [platforms, generate]
+    if: needs.platforms.outputs.image_listed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -269,6 +284,7 @@ jobs:
 
   release-asset:
     needs: [platforms, attest]
+    if: needs.platforms.outputs.image_listed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -290,6 +306,7 @@ jobs:
   # A platform whose SBOM never reached the release fails the run here.
   release-check:
     needs: [platforms, release-asset]
+    if: needs.platforms.outputs.image_listed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
