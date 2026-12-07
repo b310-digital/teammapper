@@ -18,11 +18,6 @@ RUN corepack prepare pnpm@${PNPM_VERSION} --activate
 
 FROM base AS builder
 
-# jq reads the dependency tree for the frontend SBOM manifests below.
-USER root
-RUN apk add --no-cache jq
-USER node
-
 ENV APP_BACKEND_PATH=${APP_PATH}/teammapper-backend
 ENV APP_FRONTEND_PATH=${APP_PATH}/teammapper-frontend
 
@@ -43,18 +38,12 @@ RUN GENERATE_SOURCEMAP=false pnpm --filter teammapper-frontend run build:prod \
 
 RUN pnpm --filter teammapper-backend deploy --prod --legacy /home/node/deploy
 
-# The frontend ships as a bundle, so its packages leave no package.json in the
-# image and the SBOM scanner misses them. Keep only the package.json of the
-# frontend and of each runtime dependency, the workspace packages included.
-# The filter reads the `dependencies` of the JSON tree, because the flat
-# `--parseable` list also names the dev dependencies of the workspace root.
-RUN set -o pipefail \
- && pnpm --filter teammapper-frontend list --prod --depth Infinity --json \
-  | jq -r 'def paths: .path, (.dependencies // {} | .[] | paths); .[] | paths' \
-  | sed -e "s#^$APP_PATH/##" -e 's#$#/package.json#' \
-  | sort -u \
-  | tar -cf - -T - \
-  | (mkdir -p /home/node/frontend-manifests && tar -xf - -C /home/node/frontend-manifests)
+# The frontend is deployed as a bundle, so its packages leave no package.json
+# in the image and the SBOM scanner misses them. pnpm writes the frontend and
+# its runtime dependencies, the workspace packages included, to a CycloneDX
+# file, which the scanner reads from the image.
+RUN pnpm --filter teammapper-frontend sbom --prod --sbom-format cyclonedx \
+  --sbom-type application --out /home/node/teammapper-frontend.cdx.json
 
 
 FROM base AS development
@@ -96,7 +85,7 @@ ENV APP_PROD_PATH=${APP_PATH}/teammapper
 WORKDIR $APP_PROD_PATH
 
 COPY --from=builder --chown=node:node /home/node/deploy/ ./
-COPY --from=builder /home/node/frontend-manifests/ /usr/share/teammapper/frontend-manifests/
+COPY --from=builder /home/node/teammapper-frontend.cdx.json /usr/share/teammapper/
 COPY --chown=node:node teammapper-backend/config ./config
 COPY --chown=node:node --chmod=755 entrypoint.prod.sh ./
 

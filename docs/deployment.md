@@ -156,9 +156,9 @@ Every release attaches a CycloneDX JSON SBOM per platform image, such as
 platform image's digest. The attestation is signed by
 `.github/workflows/sbom.yml` from the release tag.
 
-The frontend runs as a bundle, so the image also carries the `package.json` of
-the frontend and of each of its runtime dependencies in
-`/usr/share/teammapper/frontend-manifests`.
+The frontend runs as a bundle, so the image build writes the frontend and each
+of its runtime dependencies to the CycloneDX file
+`/usr/share/teammapper/teammapper-frontend.cdx.json` with `pnpm sbom`.
 The SBOM lists those packages from there.
 
 The SBOM contains the packages of the runtime image and the bundled frontend
