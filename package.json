@@ -5,7 +5,7 @@
   "author": "b310 digital gmbh",
   "private": false,
   "license": "MIT",
-  "packageManager": "pnpm@10.34.9",
+  "packageManager": "pnpm@11.29.0",
   "engines": {
     "node": ">=24.11.1"
   },

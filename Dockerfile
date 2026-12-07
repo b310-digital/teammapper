@@ -1,6 +1,6 @@
 ARG NODE_VERSION=24.22.3
 ARG ALPINE_VERSION=3.24
-ARG PNPM_VERSION=10.34.9
+ARG PNPM_VERSION=11.29.0
 
 FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
 
@@ -88,6 +88,10 @@ RUN ln -s ../lib/node_modules/corepack/dist/pnpm.js /usr/local/bin/pnpm
 USER node
 
 ENV NODE_ENV=production
+# pnpm installs missing dependencies before it runs a script. The image holds
+# the complete installation, and a container start must not wait for the
+# package registry.
+ENV pnpm_config_verify_deps_before_run=false
 ENV APP_PROD_PATH=${APP_PATH}/teammapper
 WORKDIR $APP_PROD_PATH
 
