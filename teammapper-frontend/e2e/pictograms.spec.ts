@@ -1,5 +1,6 @@
 import { test, expect, Locator, Page } from '@playwright/test';
 import path from 'path';
+import { createMap } from './helpers';
 
 const SEARCH_RESULT = [{ _id: 6009 }, { _id: 6010 }];
 
@@ -25,9 +26,9 @@ async function useServerMode(page: Page): Promise<void> {
 }
 
 async function openPictogramDialog(page: Page): Promise<Locator> {
-  await page.goto('/');
-  await page.getByText('Create mind map').click();
-  await expect(page.locator('.map')).toBeVisible();
+  // An image goes to the selected node, and a map selects none until it has
+  // loaded.
+  await createMap(page);
   await page.locator('button:has(mat-icon:has-text("nature_people"))').click();
   const dialog = page.locator('mat-dialog-container');
   await expect(dialog).toBeVisible();

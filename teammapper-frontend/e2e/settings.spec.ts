@@ -73,6 +73,9 @@ test('keeps the stored map settings when the user reopens the map', async ({
   await page.getByText('Create mind map').click();
   await page.waitForURL(/\/map\/[0-9a-f-]+/);
   const mapUrl = page.url();
+  // The URL changes before the map has loaded, so wait for a button only the
+  // loaded map enables before opening the settings.
+  await expect(page.locator('#add-tree-button')).toBeEnabled();
 
   await openSettings(page);
   await fontMinSize.fill('20');
