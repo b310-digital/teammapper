@@ -127,6 +127,9 @@ jobs:
       # replaced release asset cannot change what runs.
       # Syft lists no files: a file entry hashes one file of the image and
       # identifies no package, so no scanner matches on it.
+      # The SBOM cataloger adds the packages of each SBOM file in the image,
+      # such as *.cdx.json. A bundle contains no package.json, so an image
+      # build describes the packages of a bundle in such a file.
       - name: Generate the SBOM
         env:
           SYFT_IMAGE: ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
@@ -134,7 +137,8 @@ jobs:
         run: |
           docker run --rm -e SYFT_CHECK_FOR_APP_UPDATE=false \
             -e SYFT_FILE_METADATA_SELECTION=none -v "$PWD:/out" \
-            "$SYFT_IMAGE" "registry:${IMAGE}" -o "cyclonedx-json=/out/${FILE}"
+            "$SYFT_IMAGE" "registry:${IMAGE}" --select-catalogers +sbom-cataloger \
+            -o "cyclonedx-json=/out/${FILE}"
 
       # Syft describes the scanned image as the root component and names no
       # supplier and no author, both NTIA minimum elements. The application
