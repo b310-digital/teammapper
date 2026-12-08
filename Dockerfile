@@ -1,6 +1,6 @@
 ARG NODE_VERSION=24.22.3
 ARG ALPINE_VERSION=3.24
-ARG PNPM_VERSION=11.29.0
+ARG PNPM_VERSION=12.25.1
 
 FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
 
@@ -42,8 +42,20 @@ RUN pnpm --filter teammapper-backend deploy --prod --legacy /home/node/deploy
 # of its packages and the SBOM scanner misses them. pnpm writes the frontend
 # and its runtime dependencies, the workspace packages included, to a
 # CycloneDX file, which the scanner reads from the image.
+# pnpm 12 writes each author with the email address, such as
+# "Jane Doe <jane@example.com>". The jq filter removes the addresses from every
+# string except links and package IDs, and exits with an error when one
+# remains, so the build fails instead of shipping an address. jq exists in this
+# stage only.
+USER root
+RUN apk add --no-cache jq
+USER node
+COPY --chown=node:node .github/scripts/sbom/strip-emails.jq /home/node/strip-emails.jq
 RUN pnpm --filter teammapper-frontend sbom --prod --sbom-format cyclonedx \
-  --sbom-type application --out /home/node/teammapper-frontend.cdx.json
+  --sbom-type application --out /home/node/teammapper-frontend.raw.cdx.json \
+ && jq -f /home/node/strip-emails.jq /home/node/teammapper-frontend.raw.cdx.json \
+  > /home/node/teammapper-frontend.cdx.json \
+ && rm /home/node/teammapper-frontend.raw.cdx.json
 
 
 FROM base AS development
