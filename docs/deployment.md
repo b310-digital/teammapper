@@ -160,13 +160,21 @@ The frontend runs as a bundle, so the image build writes the frontend and each
 of its runtime dependencies to the CycloneDX file
 `/usr/share/teammapper/teammapper-frontend.cdx.json` with `pnpm sbom`.
 The SBOM lists those packages from there.
+`pnpm sbom` writes each author with the email address, such as
+`Jane Doe <jane@example.com>`. The build stage runs
+`.github/scripts/sbom/strip-emails.jq` on that output, so the shipped file keeps the
+names only. The filter removes addresses from every string except links and
+package IDs, and exits with an error when one remains, which fails the image
+build. The `jq`
+package exists in the build stage only, not in the production image.
 
 The SBOM contains the packages of the runtime image and the bundled frontend
 packages. It leaves out build and development dependencies.
 It lists packages only, without the files of the image, and names
-`post-build` as its lifecycle phase. An import path that holds its own
-`package.json` inside an npm package, such as `rxjs/operators`, is left out,
-because the package itself is listed.
+`post-build` as its lifecycle phase. A package without a version keeps the
+version `UNKNOWN`. Syft reports one for an import path that holds its own
+`package.json` inside an npm package, such as `rxjs/operators`, next to the
+package itself.
 
 Its root component is the application TeamMapper, with the release tag as
 version, the license `MIT` and the package URL
@@ -179,9 +187,12 @@ lacks one of the `requiredPackages` in `.github/sbom.json`, which names
 `teammapper-backend` and `teammapper-frontend`. After the upload, the run
 fails when the release lacks the SBOM of a built platform.
 
-`.github/workflows/sbom.yml` and `.github/actions/sbom-attest/action.yml` are
-shared with other b310 and kitsteam repositories and stay identical across
-them. `.github/sbom.json` holds the values of this repository: supplier,
+`.github/workflows/sbom.yml`, `.github/actions/sbom-attest/action.yml` and the
+jq filters in `.github/scripts/sbom/` (`set-root-component.jq`,
+`strip-emails.jq`) are shared with other b310 and
+kitsteam repositories and stay identical across them. The workflow strips the
+email addresses a second time with `strip-emails.jq`, and fails when one
+remains. `.github/sbom.json` holds the values of this repository: supplier,
 license, image and required packages. Only the release workflow signs SBOMs.
 
 A release on a fork publishes the image without an SBOM and shows a warning,

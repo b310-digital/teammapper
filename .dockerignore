@@ -3,6 +3,9 @@
 **/.env*
 .git
 .github
+# The image build strips the email addresses from the frontend SBOM with a
+# filter from this folder.
+!.github/scripts/sbom
 .gitignore
 .prettier*
 .vscode

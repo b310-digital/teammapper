@@ -4,8 +4,9 @@ name: SBOM
 # release workflow calls it, so every SBOM belongs to a published release.
 # On a fork whose .github/sbom.json does not list the built image, the platforms
 # job prints a warning and every other job is skipped.
-# This file is identical in every repository. The repository-specific values
-# (supplier, license, images, required packages) come from .github/sbom.json.
+# This file and the jq filters in .github/scripts/sbom/ are identical in
+# every repository. The repository-specific values (supplier, license, images,
+# required packages) come from .github/sbom.json.
 
 on:
   workflow_call:
@@ -115,6 +116,7 @@ jobs:
     if: needs.platforms.outputs.image_listed == 'true'
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       packages: read
     strategy:
       fail-fast: false
@@ -123,6 +125,14 @@ jobs:
     env:
       FILE: ${{ matrix.image.name }}-${{ matrix.image.platform }}.cdx.json
     steps:
+      # The jq filters that rewrite the SBOM. The workflow runs from the
+      # release tag, so the filters come from the same ref as this file.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/sbom
+          sparse-checkout-cone-mode: false
+
       # The official Syft v1.57.1 image, pinned by digest so a moved tag or a
       # replaced release asset cannot change what runs.
       # Syft lists no files: a file entry hashes one file of the image and
@@ -130,6 +140,9 @@ jobs:
       # The SBOM cataloger adds the packages of each SBOM file in the image,
       # such as *.cdx.json. A bundle contains no package.json, so an image
       # build describes the packages of a bundle in such a file.
+      # Syft lists a package without a version with the version UNKNOWN, such
+      # as an import path like rxjs/operators that holds its own package.json.
+      # The SBOM keeps these entries as known unknowns.
       - name: Generate the SBOM
         env:
           SYFT_IMAGE: ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
@@ -140,10 +153,6 @@ jobs:
             "$SYFT_IMAGE" "registry:${IMAGE}" --select-catalogers +sbom-cataloger \
             -o "cyclonedx-json=/out/${FILE}"
 
-      # Syft describes the scanned image as the root component and names no
-      # supplier and no author, both NTIA minimum elements. The application
-      # becomes the root, and the image moves into the component list, so the
-      # SBOM still names it and its digest. The release tag is the version.
       - name: Describe the application as the root component
         env:
           IMAGE: ${{ matrix.image.ref }}
@@ -158,75 +167,19 @@ jobs:
              --arg digest "${IMAGE#*@}" \
              --argjson supplier "$SUPPLIER" \
              --arg license "$LICENSE" \
-             --arg tag "$RELEASE_TAG" '
-            ($supplier | {name, url: [.url]}) as $supplier
-            | (.metadata.component["bom-ref"] // ($image + "@" + $digest)) as $image_ref
-            | {
-                type: "container",
-                "bom-ref": $image_ref,
-                name: $image,
-                version: $digest,
-                purl: ("pkg:oci/" + ($image | split("/") | last) + "@" + ($digest | @uri) + "?repository_url=" + $image)
-              } as $image_component
-            | {
-                type: "application",
-                "bom-ref": $name,
-                supplier: $supplier,
-                name: $name,
-                version: $tag,
-                licenses: [{license: {id: $license}}],
-                purl: ("pkg:github/" + $repository + "@" + $tag)
-              } as $root
-            | .metadata.component = $root
-            | .metadata.supplier = $supplier
-            | .metadata.authors = [{name: $supplier.name}]
-            # Syft scans the built image.
-            | .metadata.lifecycles = [{phase: "post-build"}]
-            | .components = [$image_component] + (.components // [])
-            | .dependencies = [{ref: $root["bom-ref"], dependsOn: [$image_ref]}] + (.dependencies // [])
-          ' "$FILE" > "${FILE}.tmp"
-          mv "${FILE}.tmp" "$FILE"
-
-      # Some npm packages hold a package.json per import path, such as
-      # rxjs/operators inside rxjs. Syft lists each as a package with the
-      # version UNKNOWN and no license. The package itself is listed with its
-      # version, so the import paths are dropped.
-      - name: Drop import path entries
-        run: |
-          jq '
-            def is_npm: (.purl // "") | startswith("pkg:npm/");
-            ([.components[] | select(is_npm and .version != "UNKNOWN") | .name] | unique) as $packages
-            | def is_import_path:
-                is_npm and .version == "UNKNOWN"
-                and (.name | split("/") as $parts
-                  | any(range(1; $parts | length); $parts[:.] | join("/") | IN($packages[])));
-            [.components[] | select(is_import_path) | .["bom-ref"]] as $dropped
-            | .components |= map(select(is_import_path | not))
-            | .dependencies |= map(
-                select(.ref | IN($dropped[]) | not)
-                | if .dependsOn then .dependsOn -= $dropped else . end)
-          ' "$FILE" > "${FILE}.tmp"
+             --arg tag "$RELEASE_TAG" \
+             -f .github/scripts/sbom/set-root-component.jq "$FILE" > "${FILE}.tmp"
           mv "${FILE}.tmp" "$FILE"
 
       # Keeps maintainer names but no email addresses in the public SBOM.
-      # "Jane Doe <jane@example.com>" becomes "Jane Doe" in author and
-      # publisher strings, and every email key goes, as in authors[] or a
-      # supplier contact. Grype reads none of these fields.
+      # The filter fails when a string outside the links and package IDs
+      # keeps an address.
       - name: Strip email addresses from the SBOM
         run: |
-          jq '
-            def strip_email:
-              gsub("\\s*[<(]?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}[>)]?"; "")
-              | gsub("^[\\s,]+|[\\s,]+$"; "");
-            walk(if type == "object" then
-              del(.email)
-              | reduce ("author", "publisher", "name") as $key (.;
-                if (.[$key] | type) == "string" and (.[$key] | test("@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")) then
-                  .[$key] |= strip_email
-                  | if .[$key] == "" then del(.[$key]) else . end
-                else . end)
-            else . end)
-          ' "$FILE" > "${FILE}.tmp"
+          jq -f .github/scripts/sbom/strip-emails.jq "$FILE" > "${FILE}.tmp" || {
+            echo "::error::${FILE} still holds email addresses outside its links and package IDs"
+            exit 1
+          }
           mv "${FILE}.tmp" "$FILE"
 
       # Runs here, in the job that cannot sign, so a broken SBOM stops the run
@@ -244,18 +197,6 @@ jobs:
             echo "::error::${FILE} is not a CycloneDX SBOM that lists all of: $(jq -r 'join(", ")' <<< "$REQUIRED_PACKAGES")"
             exit 1
           }
-          # No author, publisher, supplier or manufacturer field may keep an
-          # email address after the strip step. Other fields stay as they are:
-          # external references hold public repository links such as
-          # git+ssh://git@github.com/owner/repo.git and mailing lists.
-          emails=$(jq -r '
-            [.. | objects | (.author?, .authors?, .publisher?, .supplier?, .manufacturer?) | select(. != null)]
-            | [.. | strings | select(test("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"))]
-            | unique | .[]' "$FILE")
-          if [[ -n "$emails" ]]; then
-            echo "::error::${FILE} still holds email addresses in $(wc -l <<< "$emails") author or supplier fields"
-            exit 1
-          fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
