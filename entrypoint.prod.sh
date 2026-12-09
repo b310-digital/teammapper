@@ -20,5 +20,7 @@ done
 echo "Found database."
 
 echo "Starting the application..."
-pnpm run prod:typeorm:migrate
-exec pnpm run start:prod
+# The image contains no package manager, so node runs the package.json scripts
+# itself.
+node --run prod:typeorm:migrate
+exec node --run start:prod
