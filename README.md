@@ -179,7 +179,7 @@ docker run -v "$(pwd)":/path ghcr.io/gitleaks/gitleaks:latest dir /path --verbos
     If you want to run prod migrations (again):
 
     ```bash
-    docker compose exec app_prod pnpm --filter teammapper-backend run prod:typeorm:migrate
+    docker compose exec app_prod node dist/jobs/migrate.job.js
     ```
 
 #### Postgres and SSL
@@ -217,7 +217,7 @@ The current release supports both forms. Maps with inline data URLs keep loading
 2. Extract the inline images. The app can keep running during the job:
 
     ```bash
-    docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod pnpm --filter teammapper-backend run prod:data:images:extract-to-table
+    docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod node dist/jobs/extractImagesToTable.job.js
     ```
 
 3. Run the same command a second time. A map open during the first run can write its data URLs back, and each run extracts only the images still held inline.
@@ -228,19 +228,19 @@ The current release supports both forms. Maps with inline data URLs keep loading
 Trigger delete job (also executed daily with cron task scheduler):
 
 ```
-docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod pnpm --filter teammapper-backend run prod:data:maps:cleanup
+docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod node dist/jobs/deleteMaps.job.js
 ```
 
 Trigger the unused image cleanup (also executed daily at 01:00 UTC). It deletes images that no node of their map references and that are older than 7 days:
 
 ```
-docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod pnpm --filter teammapper-backend run prod:data:images:cleanup
+docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod node dist/jobs/deleteUnusedImages.job.js
 ```
 
 Extract the images that nodes hold inline as base64 data URLs into the image tables, replacing each with an image reference. See [Migrating node images to image references](#migrating-node-images-to-image-references) for when and how often to run the job:
 
 ```
-docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod pnpm --filter teammapper-backend run prod:data:images:extract-to-table
+docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod node dist/jobs/extractImagesToTable.job.js
 ```
 
 #### Running further queries
@@ -248,7 +248,7 @@ docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod
 Example of running sql via typeorm:
 
 ```
-docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod pnpm --filter teammapper-backend exec typeorm query "select * from mmp_node" --dataSource ./dist/data-source.js
+docker compose --file docker-compose-prod.yml --env-file .env.prod exec app_prod node node_modules/typeorm/cli.js query "select * from mmp_node" --dataSource ./dist/data-source.js
 ```
 
 ### System settings

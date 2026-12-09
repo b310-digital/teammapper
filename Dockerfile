@@ -79,22 +79,14 @@ RUN apk upgrade --no-cache zlib libssl3 libcrypto3 busybox busybox-binsh ssl_cli
  && install -d -o node -g node $APP_PATH
 
 # The binary the build stages ran, so NODE_VERSION sets the version once.
+# The image contains no package manager: the entrypoint and the maintenance
+# commands in the README call node directly. pnpm 12 downloads its native
+# binary on the first run, which fails on a read-only root file system.
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
-
-# The entrypoint and the maintenance commands in the README run their scripts
-# through pnpm. Corepack is the pnpm command, and it loads the pnpm that the
-# base stage stored in the home directory of the user.
-COPY --from=base /usr/local/lib/node_modules/corepack/ /usr/local/lib/node_modules/corepack/
-COPY --from=base --chown=node:node /home/node/.cache/node/corepack/ /home/node/.cache/node/corepack/
-RUN ln -s ../lib/node_modules/corepack/dist/pnpm.js /usr/local/bin/pnpm
 
 USER node
 
 ENV NODE_ENV=production
-# pnpm installs missing dependencies before it runs a script. The image
-# contains the complete installation, and a container start must not wait for
-# the package registry.
-ENV pnpm_config_verify_deps_before_run=false
 ENV APP_PROD_PATH=${APP_PATH}/teammapper
 WORKDIR $APP_PROD_PATH
 

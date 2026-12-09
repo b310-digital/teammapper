@@ -20,5 +20,7 @@ done
 echo "Found database."
 
 echo "Starting the application..."
-pnpm run prod:typeorm:migrate
-exec pnpm run start:prod
+# The image contains no package manager, so these lines repeat the
+# prod:typeorm:migrate and start:prod scripts of package.json.
+node dist/jobs/migrate.job.js
+exec node --enable-source-maps dist/main
