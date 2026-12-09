@@ -20,7 +20,7 @@ done
 echo "Found database."
 
 echo "Starting the application..."
-# The image contains no package manager, so these lines repeat the
-# prod:typeorm:migrate and start:prod scripts of package.json.
-node dist/jobs/migrate.job.js
-exec node --enable-source-maps dist/main
+# The image contains no package manager, so node runs the package.json scripts
+# itself.
+node --run prod:typeorm:migrate
+exec node --run start:prod

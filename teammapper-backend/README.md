@@ -191,6 +191,12 @@ Run migrations in production (see https://github.com/typeorm/typeorm/blob/master
 pnpm run prod:typeorm:migrate
 ```
 
+The production image contains no pnpm. Inside the container, node runs the same script:
+
+```bash
+node --run prod:typeorm:migrate
+```
+
 Generate new migration based on current changes
 
 ```bash
