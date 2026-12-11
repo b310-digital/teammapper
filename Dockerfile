@@ -84,7 +84,10 @@ RUN apk upgrade --no-cache zlib libssl3 libcrypto3 busybox busybox-binsh ssl_cli
 # binary on the first run, which fails on a read-only root file system.
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 
-USER node
+# Kubernetes verifies runAsNonRoot only against a numeric user. A user name
+# makes the kubelet refuse to start the pod, because it cannot resolve the name
+# without reading the image's /etc/passwd. 1000:1000 is the node user above.
+USER 1000:1000
 
 ENV NODE_ENV=production
 ENV APP_PROD_PATH=${APP_PATH}/teammapper
