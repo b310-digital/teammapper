@@ -1,8 +1,12 @@
-import { DOCUMENT, Injectable, inject } from '@angular/core';
+import { DOCUMENT, InjectionToken, Injectable, inject } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 import { ToastrService } from 'ngx-toastr';
 import { filter } from 'rxjs';
 import { UtilsService } from '../utils/utils.service';
+
+export const SAVE_BEFORE_RELOAD = new InjectionToken<() => Promise<void>>(
+  'SAVE_BEFORE_RELOAD'
+);
 
 /**
  * Offers a reload once the service worker has downloaded a new version of
@@ -10,6 +14,7 @@ import { UtilsService } from '../utils/utils.service';
  */
 @Injectable({ providedIn: 'root' })
 export class AppUpdateService {
+  private save = inject(SAVE_BEFORE_RELOAD, { optional: true });
   private swUpdate = inject(SwUpdate);
   private toastrService = inject(ToastrService);
   private utilsService = inject(UtilsService);
@@ -31,7 +36,15 @@ export class AppUpdateService {
   private async offerReload(key: string): Promise<void> {
     const message = await this.utilsService.translate(key);
     this.toastrService
-      .info(message, '', { disableTimeOut: true })
-      .onTap.subscribe(() => this.document.location.reload());
+      .info(message, '', { disableTimeOut: true, tapToDismiss: false })
+      .onTap.subscribe(async () => {
+        try {
+          if (this.save) await this.save();
+        } catch {
+          // The store offers retry and export. Keep the current page open.
+          return;
+        }
+        this.document.location.reload();
+      });
   }
 }

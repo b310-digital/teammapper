@@ -286,6 +286,9 @@
       "BROWSER_STORAGE_FAILED": "Die Mindmap konnte nicht im Speicher dieses Browsers gesichert werden.",
       "BROWSER_STORAGE_NEWER_FORMAT": "Die Mindmaps in diesem Browser wurden von einer neueren Version von TeamMapper gespeichert und können nicht geöffnet werden.",
       "BROWSER_STORAGE_UPDATED": "Eine neuere Version von TeamMapper hat die Mindmaps in diesem Browser aktualisiert. Dieser Tab speichert keine Änderungen mehr. Bitte die Seite neu laden, um weiterzuarbeiten.",
+      "BROWSER_STORAGE_RETRY": "Änderungen konnten nicht gespeichert werden. Lass diesen Tab geöffnet. Klicke zum erneuten Speichern oder exportiere die Mindmap als JSON.",
+      "BROWSER_STORAGE_BLOCKED": "Ein anderer TeamMapper-Tab blockiert das Update. Speichere oder exportiere dort deine Änderungen, schließe ihn und lade diese Seite neu.",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "Dieser Browser kann gespeicherte Mindmaps nicht sicher aktualisieren. Nutze einen Browser mit Web Locks über HTTPS. Exportiere deine Mindmaps vor dem Wechsel aus der vorherigen Version.",
       "BROWSER_STORAGE_UPDATE_FAILED": "Die Mindmap konnte nicht auf die aktuelle Version von TeamMapper aktualisiert werden. Sie bleibt unverändert."
     },
     "DELETE_MAP_SUCCESS": "Mindmap erfolgreich gelöscht!",

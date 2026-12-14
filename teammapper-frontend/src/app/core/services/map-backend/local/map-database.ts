@@ -10,6 +10,7 @@ import {
   MapNode,
   MapOptions,
   normalizeMapNode,
+  repairOrphanedNodes,
   UserMapOptions,
 } from '@teammapper/shared';
 import { v4 as uuidv4 } from 'uuid';
@@ -145,9 +146,31 @@ function runPendingMigrations(
   doc.transact(() => {
     const pending = pendingMigrations(format, formatNumber);
     pending.forEach(migration => migration.migrate(doc));
+    validateMigratedMap(doc);
     stampFormatNumber(doc, format.formatNumber);
   });
   return Y.encodeStateAsUpdate(doc, before);
+}
+
+/** Validate the scratch copy before committing either data or format. */
+function validateMigratedMap(doc: Y.Doc): void {
+  const { data, arrows } = readMapContent(doc);
+  const roots = data.filter(node => node.isRoot);
+  if (
+    data.length !== nodesMapOf(doc).size ||
+    roots.length !== 1 ||
+    roots[0].parent ||
+    repairOrphanedNodes(data).length
+  ) {
+    throw new Error('Migration produced an invalid node tree');
+  }
+  const ids = new Set(data.map(node => node.id));
+  if (
+    arrows.length !== arrowsMapOf(doc).size ||
+    arrows.some(({ source, target }) => !ids.has(source) || !ids.has(target))
+  ) {
+    throw new Error('Migration produced an invalid arrow');
+  }
 }
 
 /** Reads the nodes, arrows and map options from the stored Y.Doc of a map. */

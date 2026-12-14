@@ -9,8 +9,11 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(
+const current = fileURLToPath(
   new URL('../dist-offline/browser/', import.meta.url)
+);
+const upgrade = fileURLToPath(
+  new URL('../tmp/upgrade/browser/', import.meta.url)
 );
 const port = Number(process.argv[2]);
 if (!Number.isInteger(port)) {
@@ -31,7 +34,7 @@ const contentTypes = {
 };
 
 /** Maps a request path to a file under the root, or null outside of it. */
-function fileFor(url) {
+function fileFor(url, root) {
   const path = decodeURIComponent(new URL(url, 'http://host').pathname);
   const file = normalize(join(root, path.endsWith('/') ? 'index.html' : path));
   return file.startsWith(root) ? file : null;
@@ -39,7 +42,11 @@ function fileFor(url) {
 
 createServer(async (request, response) => {
   try {
-    const file = fileFor(request.url ?? '/');
+    // Switch releases for one browser context, including its service worker.
+    const next = request.headers.cookie
+      ?.split('; ')
+      .includes('upgrade-test=next');
+    const file = fileFor(request.url ?? '/', next ? upgrade : current);
     if (!file) throw new Error('outside the root');
     const body = await readFile(file);
     const type = contentTypes[extname(file)] ?? 'application/octet-stream';

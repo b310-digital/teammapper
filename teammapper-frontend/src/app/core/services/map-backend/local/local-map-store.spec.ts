@@ -125,7 +125,10 @@ describe('LocalMapStore', () => {
     await Promise.all([records.clear(), images.clear(), meta.clear()]);
     toastr = { error: jest.fn() };
     toastShown = new Promise(resolve =>
-      toastr.error.mockImplementation(() => resolve())
+      toastr.error.mockImplementation(() => {
+        resolve();
+        return { toastId: 1, onTap: { subscribe: jest.fn() } };
+      })
     );
     persist = jest.fn().mockResolvedValue(true);
     Object.defineProperty(navigator, 'storage', {
@@ -747,8 +750,22 @@ describe('LocalMapStore', () => {
       expect(mapFormatNumber(await storedDoc(map.uuid))).toBe(2);
     });
 
+    it('leaves stored maps accessible to their old build without Web Locks', async () => {
+      const created = await store.createMap(ROOT_NODE);
+      const newer = storeWith({
+        formatNumber: 2,
+        migrations: [renameRootMigration],
+      });
+      await expect(
+        newer.getMap(created.map.uuid, created.modificationSecret)
+      ).rejects.toBeInstanceOf(ReportedMapStoreError);
+      expect(await meta.getItem('formatNumber')).toBe(1);
+      expect(mapFormatNumber(await storedDoc(created.map.uuid))).toBe(1);
+    });
+
     it('brings a map up to date when it opens', async () => {
       const created = await store.createMap(ROOT_NODE);
+      installFakeLocks();
       const newer = storeWith({
         formatNumber: 2,
         migrations: [renameRootMigration],
@@ -799,6 +816,7 @@ describe('LocalMapStore', () => {
       beforeEach(async () => {
         jest.spyOn(console, 'error').mockImplementation(() => undefined);
         created = await store.createMap(ROOT_NODE);
+        installFakeLocks();
         opened = storeWith({
           formatNumber: 2,
           migrations: [failingMigration],
@@ -876,9 +894,11 @@ describe('LocalMapStore', () => {
       other = [];
       // The first access starts the watch.
       await store.listMaps();
+      installFakeLocks();
     });
 
     afterEach(() => {
+      removeFakeLocks();
       other.forEach(tab => tab.ngOnDestroy());
     });
 
@@ -988,11 +1008,13 @@ describe('LocalMapStore', () => {
           await expect(opening).rejects.toBeInstanceOf(ReportedMapStoreError);
         });
 
-        it('shows the update failed toast', async () => {
+        it('explains how to unblock the update', async () => {
           await opening.catch(() => undefined);
           await jest.advanceTimersByTimeAsync(1);
 
-          expect(toastr.error).toHaveBeenCalledWith(UPDATE_FAILED_TOAST);
+          expect(toastr.error).toHaveBeenCalledWith(
+            'TOASTS.ERRORS.BROWSER_STORAGE_BLOCKED'
+          );
         });
 
         it('leaves the stored map unchanged', async () => {
@@ -1086,6 +1108,7 @@ describe('LocalMapStore', () => {
 
       document.dispatchEvent(new Event('visibilitychange'));
       await outdated();
+      await toastShown;
 
       expect(toastr.error).toHaveBeenCalledWith(
         UPDATED_TOAST,
@@ -1269,10 +1292,14 @@ describe('LocalMapStore', () => {
       });
 
       renameRootOf(tab.doc, 'Renamed');
-      await tab.stored.close();
+      await expect(tab.stored.close()).rejects.toBeDefined();
       await toastShown;
 
-      expect(toastr.error).toHaveBeenCalledWith(STORAGE_FAILED_TOAST);
+      expect(toastr.error).toHaveBeenCalledWith(
+        'TOASTS.ERRORS.BROWSER_STORAGE_RETRY',
+        undefined,
+        { disableTimeOut: true, tapToDismiss: false }
+      );
     });
   });
 });

@@ -125,40 +125,67 @@ describe.each(DRIVERS)('DocPersistence with %s', (_name, driver) => {
     await stored.close();
   });
 
-  it('stores no edit made after a discard', async () => {
+  it('stores no edit made after closing', async () => {
     const id = nextMapId();
     await persistence.store(id, updateWith('a', 'first'));
     const doc = new Y.Doc();
     const stored = await persistence.attach(id, doc);
 
-    await stored.discard();
+    await stored.close();
     doc.getMap('nodes').set('b', 'after');
 
     expect(namesIn(await persistence.read(id))).toEqual({ a: 'first' });
   });
 });
 
-describe('DocPersistence with localStorage, on discard', () => {
-  it('drops the edit still waiting to be written', async () => {
-    const docs = localforage.createInstance({
-      name: 'teammapper-offline',
-      storeName: 'docs',
-      driver: localforage.LOCALSTORAGE,
+it('rejects an aborted edit and retries it without losing subsequent edits', async () => {
+  const report = jest.fn();
+  const persistence = await chooseDocPersistence(
+    loadYIndexeddb,
+    localforage.createInstance({ name: 'abort-test' }),
+    report
+  );
+  const doc = new Y.Doc();
+  const stored = await persistence.attach('abort-test', doc);
+  const add = IDBObjectStore.prototype.add;
+  const spy = jest
+    .spyOn(IDBObjectStore.prototype, 'add')
+    .mockImplementationOnce(function (this: IDBObjectStore, value: unknown) {
+      const request = add.call(this, value);
+      this.transaction.abort();
+      return request;
     });
-    const persistence = await chooseDocPersistence(
-      loadYIndexeddb,
-      docs,
-      jest.fn()
-    );
-    await persistence.store('pending', updateWith('a', 'first'));
-    const doc = new Y.Doc();
-    const stored = await persistence.attach('pending', doc);
+  doc.getMap('nodes').set('a', 'first');
+  await expect(stored.flush()).rejects.toBeDefined();
+  spy.mockRestore();
+  const canLeave = () =>
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  expect(canLeave()).toBe(false);
+  expect(report).toHaveBeenCalledTimes(1);
+  expect(await persistence.read('abort-test')).toBeNull();
+  doc.getMap('nodes').set('b', 'second');
+  await stored.close();
+  expect(canLeave()).toBe(true);
+  expect(namesIn(await persistence.read('abort-test'))).toEqual({
+    a: 'first',
+    b: 'second',
+  });
+});
 
-    doc.getMap('nodes').set('b', 'pending');
-    await stored.discard();
-
-    expect(namesIn(await persistence.read('pending'))).toEqual({
-      a: 'first',
-    });
+it('keeps edits from both tabs when compacting the update log', async () => {
+  const persistence = await chooseDocPersistence(
+    loadYIndexeddb,
+    localforage.createInstance({ name: 'compact-test' }),
+    jest.fn()
+  );
+  const { PREFERRED_TRIM_SIZE } = await loadYIndexeddb();
+  const first = updateWith('a', 'a');
+  for (let i = 1; i < PREFERRED_TRIM_SIZE; i++) {
+    await persistence.store('compact', first);
+  }
+  await persistence.store('compact', updateWith('b', 'b'));
+  expect(namesIn(await persistence.read('compact'))).toEqual({
+    a: 'a',
+    b: 'b',
   });
 });

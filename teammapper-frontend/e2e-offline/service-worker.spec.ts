@@ -1,5 +1,5 @@
 import { test as base, expect, Page } from '@playwright/test';
-import { createMap } from '../e2e/helpers';
+import { addChild, createMap } from '../e2e/helpers';
 import { PRODUCTION_BUILD_PORT } from '../playwright.offline.config';
 
 /** Points every page at the static server of the production offline build. */
@@ -61,3 +61,87 @@ test('loads the site and creates a map without a network', async ({ page }) => {
 
   await createMap(page);
 });
+
+/** Fail only map updates, leaving the map list and worker cache available. */
+async function failWrites(page: Page, failure: 'abort' | 'quota') {
+  await page.evaluate(kind => {
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (value, key) {
+      if (this.name !== 'updates') return add.call(this, value, key);
+      if (kind === 'quota')
+        throw new DOMException('Full', 'QuotaExceededError');
+      const request = add.call(this, value, key);
+      this.transaction.abort();
+      return request;
+    };
+    window.addEventListener(
+      'restore-storage',
+      () => {
+        IDBObjectStore.prototype.add = add;
+      },
+      { once: true }
+    );
+  }, failure);
+}
+
+for (const failure of ['abort', 'quota'] as const) {
+  test(
+    'upgrades across two formats after a failed write: ' + failure,
+    async ({ page, context }) => {
+      test.setTimeout(120_000);
+      await createMap(page);
+      test.skip(
+        !process.env.CI && !(await page.evaluate(() => window.isSecureContext)),
+        'Requires a secure origin'
+      );
+      await waitForCachedSite(page);
+      // Bring both tabs under the first worker before publishing the next build.
+      await page.reload();
+      await expect(page.locator('#add-tree-button')).toBeEnabled();
+      const other = await context.newPage();
+      await other.goto(page.url());
+      await expect(other.locator('#add-tree-button')).toBeEnabled();
+      await addChild(other, 'Root node', 'Second tab');
+      await context.addCookies([
+        { name: 'upgrade-test', value: 'next', url: page.url() },
+      ]);
+      await page.evaluate(() =>
+        navigator.serviceWorker.controller?.postMessage({
+          action: 'CHECK_FOR_UPDATES',
+          nonce: 1,
+        })
+      );
+      const update = page.getByText('A new version of TeamMapper is ready', {
+        exact: false,
+      });
+      await expect(update).toBeVisible({ timeout: 60_000 });
+      await failWrites(page, failure);
+      await addChild(page, 'Root node', 'Last edit');
+      const retry = page.getByText('Keep this tab open', { exact: false });
+      await expect(retry).toBeVisible();
+      await update.click();
+      await expect(page.getByText('Last edit', { exact: true })).toBeVisible();
+      // A second tab attempts the migration while this tab still cannot save.
+      await other.reload();
+      await expect(page.locator('#add-tree-button')).toBeDisabled();
+      await expect(
+        other.getByText('Another TeamMapper tab is blocking', { exact: false })
+      ).toBeVisible({ timeout: 20_000 });
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('restore-storage'))
+      );
+      await retry.click();
+      await expect(
+        page.getByText('This tab saves no more changes', { exact: false })
+      ).toBeVisible();
+      await other.goto(page.url());
+      await expect(
+        other.getByText('Root node v2 v3', { exact: true })
+      ).toBeVisible();
+      await expect(other.getByText('Last edit', { exact: true })).toBeVisible();
+      await expect(
+        other.getByText('Second tab', { exact: true })
+      ).toBeVisible();
+    }
+  );
+}

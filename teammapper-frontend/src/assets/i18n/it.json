@@ -283,6 +283,9 @@
       "BROWSER_STORAGE_FAILED": "Non è stato possibile salvare la mappa mentale nella memoria di questo browser.",
       "BROWSER_STORAGE_NEWER_FORMAT": "Le mappe mentali in questo browser sono state salvate da una versione più recente di TeamMapper e non possono essere aperte.",
       "BROWSER_STORAGE_UPDATED": "Una versione più recente di TeamMapper ha aggiornato le mappe mentali in questo browser. Questa scheda non salva più le modifiche. Ricarica la pagina per continuare a modificare.",
+      "BROWSER_STORAGE_RETRY": "Salvataggio non riuscito. Tieni aperta questa scheda. Fai clic per riprovare o esporta la mappa in JSON.",
+      "BROWSER_STORAGE_BLOCKED": "Un’altra scheda di TeamMapper blocca l’aggiornamento. Salva o esporta le modifiche, chiudila e ricarica questa pagina.",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "Il browser non può aggiornare le mappe in sicurezza. Usa un browser con Web Locks su HTTPS. Prima di cambiare, esporta le mappe dalla versione precedente.",
       "BROWSER_STORAGE_UPDATE_FAILED": "Non è stato possibile aggiornare la mappa mentale alla versione attuale di TeamMapper. Rimane invariata."
     },
     "DELETE_MAP_SUCCESS": "Mappa mentale cancellata con successo!",

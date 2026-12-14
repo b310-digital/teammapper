@@ -50,17 +50,17 @@ jobs:
         path: ~/.cache/ms-playwright
         # The browser build depends on the Playwright version, and its system
         # libraries on the runner image. A lockfile change alters neither.
-        key: playwright-webkit-${{ steps.playwright-version.outputs.image }}-${{ steps.playwright-version.outputs.version }}
+        key: playwright-webkit-chromium-${{ steps.playwright-version.outputs.image }}-${{ steps.playwright-version.outputs.version }}
     - name: Install Playwright Browsers
       if: env.RUN_E2E == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
-      run: pnpm --filter teammapper-frontend exec playwright install webkit --with-deps
+      run: pnpm --filter teammapper-frontend exec playwright install webkit chromium --with-deps
     - name: Install Playwright system dependencies
       if: env.RUN_E2E == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
-      run: pnpm --filter teammapper-frontend exec playwright install-deps webkit
+      run: pnpm --filter teammapper-frontend exec playwright install-deps webkit chromium
     - name: Run the offline Playwright tests
       if: env.RUN_E2E == 'true'
-      # CI runs one browser to keep the job short. Local runs cover both.
-      run: pnpm --filter teammapper-frontend run test:e2e:offline --project=webkit
+      # Run the production upgrade tests in both browsers.
+      run: pnpm --filter teammapper-frontend run test:e2e:offline
       env:
         BINDING: localhost
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

@@ -56,8 +56,9 @@ The Angular service worker, configured in
 After that the site loads without a network.
 
 After a deploy, the worker downloads the new version in the background and
-the page offers a reload. Without the reload, the next visit uses the new
-version.
+the page offers a reload. Clicking the notification waits for pending edits
+to commit. If saving fails, the page stays open. Without a reload, the next
+visit uses the new version.
 
 ## Where the data lives
 
@@ -79,8 +80,8 @@ maps are stored, add a data migration to
 `teammapper-frontend/src/app/core/services/map-backend/local/migrations/`:
 
 1. Write it in its own file, such as `0002-<what-it-changes>.ts`.
-2. Append it to `DATA_MIGRATIONS` in `data-migrations.ts`. The length of that
-   list sets the format number of the build.
+2. Append it to `DATA_MIGRATIONS` in `data-migrations.ts`. One plus the length
+   of that list sets the format number of the build.
 3. Never edit or remove a released migration.
 4. Write the migration so that a second run on the same map changes nothing.
 
@@ -90,8 +91,32 @@ each other through the lock `teammapper-offline-writers-<format number>` and
 the channel `teammapper-offline-format`. Never rename either: released builds
 use them.
 
-Over plain http, outside localhost, the browser offers no Web Locks, so two
-tabs can run the same migration on one map. Step 4 keeps the map intact then.
+An older tab stops editing and commits its pending changes before releasing
+its lock. A failed save keeps the lock until a retry succeeds or the tab
+closes. A browser without Web Locks cannot safely raise the format of existing
+maps. Use HTTPS from the first deployment.
+
+## Recover from a failed update
+
+- **Save failed.** Keep the tab open. Export the map as JSON before closing
+  it. Free space without clearing this site's data and click the save warning
+  to retry. Unsaved changes live only in that tab.
+- **Another tab blocked the update.** Visit each older tab, resolve any save
+  warning and close it. Reload the new tab and open the map again.
+- **Migration failed.** The app checks the main root, parent links and arrow
+  endpoints on a working copy. A failed check or aborted transaction leaves
+  the stored map unchanged. Reopen it after installing a corrected release.
+
+## Roll back a deployment
+
+Keep the previous production artifact. If the storage format is unchanged,
+redeploy it on the same origin. After a format increase, ship a corrective
+build that retains the highest released format and its migrations. Revert
+the affected application changes and add a forward repair step for maps
+already converted. Test both an untouched map and an upgraded map. Never
+lower the stored format marker or clear browser data. The marker can advance
+before any individual map migrates, so an older build can refuse access
+even after a timeout.
 
 ## Back up
 

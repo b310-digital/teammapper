@@ -283,6 +283,9 @@
       "BROWSER_STORAGE_FAILED": "La carte mentale n'a pas pu être enregistrée dans le stockage de ce navigateur.",
       "BROWSER_STORAGE_NEWER_FORMAT": "Les cartes mentales de ce navigateur ont été enregistrées par une version plus récente de TeamMapper et ne peuvent pas être ouvertes.",
       "BROWSER_STORAGE_UPDATED": "Une version plus récente de TeamMapper a mis à jour les cartes mentales de ce navigateur. Cet onglet n'enregistre plus aucune modification. Rechargez la page pour continuer à modifier.",
+      "BROWSER_STORAGE_RETRY": "Échec de l’enregistrement. Gardez cet onglet ouvert. Cliquez pour réessayer ou exportez la carte au format JSON.",
+      "BROWSER_STORAGE_BLOCKED": "Un autre onglet TeamMapper bloque la mise à jour. Enregistrez ou exportez ses modifications, fermez-le puis rechargez cette page.",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "Ce navigateur ne peut pas mettre à jour les cartes en toute sécurité. Utilisez un navigateur avec Web Locks sur HTTPS. Avant de changer, exportez vos cartes depuis la version précédente.",
       "BROWSER_STORAGE_UPDATE_FAILED": "La carte mentale n'a pas pu être mise à jour vers la version actuelle de TeamMapper. Elle reste inchangée."
     },
     "DELETE_MAP_SUCCESS": "Mindmap supprimée avec succès !",
