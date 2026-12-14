@@ -8,7 +8,10 @@ import { DocPersistence, StoredDoc } from './doc-persistence';
  * maps, and lets the later build wait until the promise the listener returns
  * settles. The returned function stops the watch.
  */
-export type FormatWatch = (onOutdated: () => Promise<void>) => () => void;
+export type FormatWatch = (
+  onOutdated: () => Promise<void>,
+  flush: () => Promise<void>
+) => () => void;
 
 /**
  * Keeps the Y.Doc of a map in the browser through a `DocPersistence`.
@@ -56,7 +59,10 @@ export class LocalMapConnection implements MapConnection {
     document.addEventListener('visibilitychange', this.flushWhenHidden);
     // Opening checks the flag only after the persistence loaded, so a watch
     // that reports at once still keeps the doc from attaching.
-    this.stopFormatWatch = watchFormat(() => this.outdate());
+    this.stopFormatWatch = watchFormat(
+      () => this.outdate(),
+      () => this.save()
+    );
   }
 
   /** Calls the listener once the stored updates are in the doc. */
@@ -89,12 +95,26 @@ export class LocalMapConnection implements MapConnection {
     window.removeEventListener('pagehide', this.flush);
     document.removeEventListener('visibilitychange', this.flushWhenHidden);
     this.awareness.destroy();
-    const closed = this.stored.then(stored => stored?.close());
-    // A later build waits for the close, so the watch lasts until it settles.
-    this.closing = closed.catch(() => undefined);
-    void this.closing.then(this.stopFormatWatch);
     this.release();
+    // MapConnection callers need not await destroy. Keep failed closes
+    // registered so a retry or update can still flush their buffered edits.
+    const closed = this.save();
+    void closed.catch(() => undefined);
     return closed;
+  }
+
+  private async save(): Promise<void> {
+    if (this.closing) return this.closing;
+    const stored = this.attached ?? (await this.stored);
+    if (!this.destroyed && !this.outdated) return stored?.flush();
+    this.closing = (stored?.close() ?? Promise.resolve()).then(
+      () => this.stopFormatWatch(),
+      (error: unknown) => {
+        this.closing = null;
+        throw error;
+      }
+    );
+    return this.closing;
   }
 
   /**
@@ -128,23 +148,15 @@ export class LocalMapConnection implements MapConnection {
     return this.attached;
   }
 
-  /**
-   * Drops the edits not yet stored and reports the close. A doc that has
-   * attached stops storing at once, before the next edit. Resolves once the
-   * writes already under way are done, a close under way included.
-   */
-  private async outdate(): Promise<void> {
-    if (this.closing) return this.closing;
-    if (this.outdated) return;
+  /** Detach synchronously, then commit the last edits under the writer lock. */
+  private outdate(): Promise<void> {
+    const notify = !this.outdated && !this.destroyed;
     this.outdated = true;
-    const discarded = this.attached
-      ? this.attached.discard()
-      : this.stored.then(stored => stored?.discard());
-    this.closedListeners.forEach(listener =>
-      listener(CLOSE_STORAGE_OUTDATED, '')
-    );
-    await discarded.catch((error: unknown) =>
-      console.error('Failed to stop storing the map:', error)
-    );
+    const saved = this.save();
+    if (notify)
+      this.closedListeners.forEach(listener =>
+        listener(CLOSE_STORAGE_OUTDATED, '')
+      );
+    return saved;
   }
 }

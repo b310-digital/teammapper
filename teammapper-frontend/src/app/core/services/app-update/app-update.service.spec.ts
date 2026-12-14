@@ -8,7 +8,7 @@ import {
 import { ToastrService } from 'ngx-toastr';
 import { Subject } from 'rxjs';
 import { UtilsService } from '../utils/utils.service';
-import { AppUpdateService } from './app-update.service';
+import { AppUpdateService, SAVE_BEFORE_RELOAD } from './app-update.service';
 
 const VERSION = { hash: 'abc' };
 const VERSION_READY: VersionEvent = {
@@ -60,7 +60,7 @@ describe('AppUpdateService', () => {
     expect(toastrService.info).toHaveBeenCalledWith(
       'TOASTS.APP_UPDATE_READY',
       '',
-      { disableTimeOut: true }
+      { disableTimeOut: true, tapToDismiss: false }
     );
   });
 
@@ -73,7 +73,7 @@ describe('AppUpdateService', () => {
     expect(toastrService.info).toHaveBeenCalledWith(
       'TOASTS.APP_UPDATE_BROKEN',
       '',
-      { disableTimeOut: true }
+      { disableTimeOut: true, tapToDismiss: false }
     );
   });
 
@@ -85,6 +85,26 @@ describe('AppUpdateService', () => {
     toastTaps.next();
 
     expect(reload).toHaveBeenCalled();
+  });
+
+  it('waits for the write and stays open when it fails', async () => {
+    const save = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('quota'))
+      .mockResolvedValue(undefined);
+    TestBed.configureTestingModule({
+      providers: [{ provide: SAVE_BEFORE_RELOAD, useValue: save }],
+    });
+    setup().watch();
+    versionUpdates.next(VERSION_READY);
+    await flush();
+    toastTaps.next();
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+    toastTaps.next();
+    expect(reload).not.toHaveBeenCalled();
+    await flush();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a version the worker is still downloading', async () => {

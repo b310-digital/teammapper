@@ -30,11 +30,6 @@ export interface StoredDoc {
    * started so far completed. The doc keeps storing its updates.
    */
   flush(): Promise<void>;
-  /**
-   * Stops storing the doc's updates and drops what is pending. Resolves once
-   * the writes already under way are done.
-   */
-  discard(): Promise<void>;
 }
 
 /**
@@ -91,12 +86,15 @@ class MergedUpdatePersistence implements DocPersistence {
   ) {}
 
   async attach(mapId: string, doc: Y.Doc): Promise<StoredDoc> {
-    const hasState = doc.store.clients.size > 0;
     const stored = await this.read(mapId);
+    const initial = doc.store.clients.size ? Y.encodeStateAsUpdate(doc) : null;
     if (stored) Y.applyUpdate(doc, stored, this);
-    const write = (update: Uint8Array) =>
-      this.store(mapId, update).catch(this.onWriteError);
-    return new MergedUpdateDoc(doc, write, hasState);
+    return new AttachedDoc(
+      doc,
+      update => this.store(mapId, update),
+      this.onWriteError,
+      initial
+    );
   }
 
   async store(mapId: string, update: Uint8Array): Promise<void> {
@@ -118,52 +116,77 @@ class MergedUpdatePersistence implements DocPersistence {
 }
 
 /**
- * Writes the doc's state once it has had no update for
- * `DOC_WRITE_DEBOUNCE_MS`, one write after the other.
+ * Both drivers must drain queued edits before a reload or migration.
+ * IndexedDB writes immediately. Only the fallback driver debounces.
+ * A failed close detaches the listener but keeps the batch available for retry.
  */
-class MergedUpdateDoc implements StoredDoc {
+class AttachedDoc implements StoredDoc {
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private writing: Promise<void> = Promise.resolve();
+  private writing: Promise<void> | null = null;
+  private pending: Uint8Array[] = [];
 
-  /** @param pending writes the state the doc held before it attached */
   constructor(
     private readonly doc: Y.Doc,
     private readonly write: (update: Uint8Array) => Promise<void>,
-    pending: boolean
+    private readonly report: (error: unknown) => void,
+    initial: Uint8Array | null,
+    private readonly database?: IDBDatabase
   ) {
     doc.on('update', this.schedule);
-    if (pending) this.schedule();
+    if (initial) this.schedule(initial);
   }
 
   close(): Promise<void> {
     this.doc.off('update', this.schedule);
-    return this.flush();
+    return this.flush().then(() => this.database?.close());
+  }
+
+  private readonly schedule = (update: Uint8Array): void => {
+    window.addEventListener('beforeunload', this.warnBeforeUnload);
+    this.pending.push(update);
+    if (this.timer !== null) clearTimeout(this.timer);
+    if (this.database) this.start();
+    else this.timer = setTimeout(() => this.start(), DOC_WRITE_DEBOUNCE_MS);
+  };
+
+  // The browser may terminate a page before an asynchronous save finishes.
+  private readonly warnBeforeUnload = (event: BeforeUnloadEvent): void => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+
+  private start(): void {
+    // Background errors are reported by drain. Explicit callers see rejection.
+    void this.flush().catch(() => undefined);
   }
 
   flush(): Promise<void> {
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-      this.writeState();
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.writing && this.pending.length) {
+      this.writing = this.drain();
     }
-    return this.writing;
+    return this.writing ?? Promise.resolve();
   }
 
-  discard(): Promise<void> {
-    this.doc.off('update', this.schedule);
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
-    return this.writing;
-  }
-
-  private readonly schedule = (): void => {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.writeState(), DOC_WRITE_DEBOUNCE_MS);
-  };
-
-  private writeState(): void {
-    this.timer = null;
-    const update = Y.encodeStateAsUpdate(this.doc);
-    this.writing = this.writing.then(() => this.write(update));
+  private async drain(): Promise<void> {
+    try {
+      while (this.pending.length) {
+        const batch = Y.mergeUpdates(this.pending);
+        this.pending = [];
+        try {
+          await this.write(batch);
+        } catch (error) {
+          this.pending.unshift(batch);
+          this.report(error);
+          throw error;
+        }
+      }
+    } finally {
+      if (!this.pending.length)
+        window.removeEventListener('beforeunload', this.warnBeforeUnload);
+      this.writing = null;
+    }
   }
 }
 
@@ -185,14 +208,14 @@ function indexeddbPersistence(
           ? Y.encodeStateAsUpdate(doc)
           : null;
         for (const update of updates) Y.applyUpdate(doc, update, database);
-        const stored = new IndexedDoc(
+        return new AttachedDoc(
           doc,
-          database,
+          update =>
+            appendUpdate(database, update, yIndexeddb.PREFERRED_TRIM_SIZE),
           onWriteError,
-          yIndexeddb.PREFERRED_TRIM_SIZE
+          initial,
+          database
         );
-        if (initial) stored.write(initial);
-        return stored;
       } catch (error) {
         database.close();
         throw error;
@@ -247,48 +270,6 @@ async function addUpdate(name: string, update: Uint8Array): Promise<void> {
     await appendUpdate(database, update);
   } finally {
     database.close();
-  }
-}
-
-class IndexedDoc implements StoredDoc {
-  private writing = Promise.resolve();
-  private failed = false;
-
-  constructor(
-    private readonly doc: Y.Doc,
-    private readonly database: IDBDatabase,
-    private readonly onWriteError: (error: unknown) => void,
-    private readonly trimSize: number
-  ) {
-    doc.on('update', this.write);
-  }
-
-  readonly write = (update: Uint8Array): void => {
-    this.writing = this.writing.then(async () => {
-      // Later Yjs updates can depend on the missing edit. Retry the whole
-      // state on the next edit, and warn only once per run of failures.
-      try {
-        const data = this.failed ? Y.encodeStateAsUpdate(this.doc) : update;
-        await appendUpdate(this.database, data, this.trimSize);
-        this.failed = false;
-      } catch (error) {
-        if (!this.failed) this.onWriteError(error);
-        this.failed = true;
-      }
-    });
-  };
-
-  flush(): Promise<void> {
-    return this.writing;
-  }
-
-  close(): Promise<void> {
-    this.doc.off('update', this.write);
-    return this.writing.finally(() => this.database.close());
-  }
-
-  discard(): Promise<void> {
-    return this.close();
   }
 }
 

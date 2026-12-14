@@ -138,6 +138,20 @@ describe('map database', () => {
       expect(await persistence.read(id)).toEqual(before);
     });
 
+    it('rejects a migration that removes the main root before writing', async () => {
+      const id = await storeMapOf(1);
+      const before = await persistence.read(id);
+      await expect(
+        migrateMapDoc(persistence, id, {
+          formatNumber: 2,
+          migrations: [
+            { formatNumber: 2, migrate: doc => doc.getMap('nodes').clear() },
+          ],
+        })
+      ).rejects.toThrow('invalid node tree');
+      expect(await persistence.read(id)).toEqual(before);
+    });
+
     it('leaves the map unchanged when a migration fails', async () => {
       const id = await storeMapOf(1);
       const before = await persistence.read(id);

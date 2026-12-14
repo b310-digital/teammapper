@@ -15,6 +15,12 @@ const buildCommand = process.env.CI ? '' : 'pnpm run build:offline-site && ';
  */
 export default defineConfig({
   ...webConfig,
+  // Share the two production builds across both CI browser projects.
+  projects: webConfig.projects?.map(project =>
+    process.env.CI && project.name === 'chromium'
+      ? { ...project, testMatch: 'e2e-offline/service-worker.spec.ts' }
+      : project
+  ),
   // The root still includes the snapshot paths of the web specs under e2e/.
   testDir: '.',
   testMatch: [
@@ -48,11 +54,11 @@ export default defineConfig({
     {
       // Serves the production build for the service worker spec.
       port: PRODUCTION_BUILD_PORT,
-      command: `${buildCommand}pnpm run serve:offline ${PRODUCTION_BUILD_PORT}`,
+      command: `${buildCommand}pnpm exec ng build --configuration production,offline,upgrade-test && pnpm run serve:offline ${PRODUCTION_BUILD_PORT}`,
       reuseExistingServer: !process.env.CI,
       stdout: 'pipe',
       stderr: 'pipe',
-      timeout: 180 * 1000,
+      timeout: 300 * 1000,
     },
   ],
 });

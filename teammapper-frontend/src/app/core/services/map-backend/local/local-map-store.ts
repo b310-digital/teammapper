@@ -140,6 +140,9 @@ export class LocalMapStore implements MapStore, OnDestroy {
   // Whether a later build raised the format number since the first access.
   private outdated = false;
   private readonly outdatedListeners = new Set<OutdatedListener>();
+  private readonly saves = new Set<() => Promise<void>>();
+  private retryToast: number | null = null;
+  private stopping: Promise<void> | null = null;
   private readonly writerLock = new WriterLock();
 
   /**
@@ -310,13 +313,45 @@ export class LocalMapStore implements MapStore, OnDestroy {
    * until the promise the listener returns settles. The returned function
    * removes the listener.
    */
-  onOutdated(listener: OutdatedListener): () => void {
+  onOutdated(
+    listener: OutdatedListener,
+    save?: () => Promise<void>
+  ): () => void {
     if (this.outdated) {
       void listener();
       return () => undefined;
     }
     this.outdatedListeners.add(listener);
-    return () => this.outdatedListeners.delete(listener);
+    if (save) this.saves.add(save);
+    return () => {
+      this.outdatedListeners.delete(listener);
+      if (save) this.saves.delete(save);
+    };
+  }
+
+  /** Also covers connections still closing after navigation. */
+  async flush(): Promise<void> {
+    if (this.outdated) await this.stopStoring();
+    else await Promise.all([...this.saves].map(save => save()));
+    if (this.retryToast !== null) {
+      this.toastrService.clear(this.retryToast);
+      this.retryToast = null;
+    }
+  }
+
+  private async offerRetry(): Promise<void> {
+    const message = await this.utilsService.translate(
+      'TOASTS.ERRORS.BROWSER_STORAGE_RETRY'
+    );
+    if (this.retryToast !== null) return;
+    const toast = this.toastrService.error(message, undefined, {
+      disableTimeOut: true,
+      tapToDismiss: false,
+    });
+    this.retryToast = toast.toastId;
+    toast.onTap.subscribe(() => {
+      void this.flush().catch(() => undefined);
+    });
   }
 
   ngOnDestroy(): void {
@@ -379,6 +414,18 @@ export class LocalMapStore implements MapStore, OnDestroy {
     const stored = await this.storedFormatNumber();
     this.blockNewerFormat(stored);
     const formatNumber = this.format.formatNumber;
+    if (
+      !('locks' in navigator) &&
+      formatNumber > 1 &&
+      stored !== formatNumber &&
+      (await this.maps.length())
+    ) {
+      // A broadcast alone cannot prove every older tab committed its edits.
+      void this.showStickyError('TOASTS.ERRORS.BROWSER_STORAGE_LOCKS_REQUIRED');
+      throw new ReportedMapStoreError(
+        'Cannot coordinate a format upgrade without Web Locks'
+      );
+    }
     if (stored !== formatNumber) {
       await this.write(() =>
         this.meta.setItem(FORMAT_NUMBER_KEY, formatNumber)
@@ -396,13 +443,13 @@ export class LocalMapStore implements MapStore, OnDestroy {
     );
   }
 
-  /** Shows the update failed toast when an older tab does not stop. */
+  /** A blocked tab needs different recovery from a broken migration. */
   private async waitForOlderTabs(): Promise<void> {
     try {
       await waitForOlderWriters(this.format.formatNumber);
     } catch (error) {
       console.error('Tabs of an older build kept storing:', error);
-      void this.showError(UPDATE_ERROR);
+      void this.showError('TOASTS.ERRORS.BROWSER_STORAGE_BLOCKED');
       throw new ReportedMapStoreError('Tabs of an older build kept storing');
     }
   }
@@ -422,19 +469,28 @@ export class LocalMapStore implements MapStore, OnDestroy {
       new NewerFormatError('A later build updated the stored maps')
     );
     this.access.catch(() => undefined);
-    void this.showStickyError(UPDATED_ERROR);
-    void this.stopStoring();
+    void this.stopStoring().catch(() => undefined);
   }
 
   /**
    * Tells every listener to stop storing, and releases the writer lock once
    * all of them did, so the later build can migrate.
    */
-  private async stopStoring(): Promise<void> {
+  private stopStoring(): Promise<void> {
+    this.stopping ??= this.closeWriters().catch((error: unknown) => {
+      this.stopping = null;
+      throw error;
+    });
+    return this.stopping;
+  }
+
+  private async closeWriters(): Promise<void> {
     const stopped = [...this.outdatedListeners].map(listener => listener());
+    // A failed close keeps its listener and the lock until a successful retry.
+    await Promise.all(stopped);
     this.outdatedListeners.clear();
-    await Promise.allSettled(stopped);
     this.writerLock.release();
+    void this.showStickyError(UPDATED_ERROR);
   }
 
   /**
@@ -478,7 +534,7 @@ export class LocalMapStore implements MapStore, OnDestroy {
 
   private reportWriteError(error: unknown, sticky = false): void {
     console.error('Failed to write to browser storage:', error);
-    if (sticky) void this.showStickyError(WRITE_ERROR);
+    if (sticky) void this.offerRetry();
     else void this.showError(WRITE_ERROR);
   }
 

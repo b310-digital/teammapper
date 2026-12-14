@@ -201,6 +201,18 @@ describe.each(DRIVERS)('LocalMapConnection with %s', (_name, driver) => {
       return { doc, connection };
     }
 
+    it('commits pending edits before yielding to a newer build', async () => {
+      const id = nextMapId();
+      const format = formatWatch();
+      const tab = await openWatched(id, format.watch);
+      tab.doc.getMap('nodes').set('a', 'pending');
+      await format.outdate();
+      const reopened = await open(id);
+      expect(names(reopened.doc)).toEqual({ a: 'pending' });
+      await reopened.connection.destroy();
+      await tab.connection.destroy();
+    });
+
     it('stores no further edit', async () => {
       const id = nextMapId();
       const stored = new Y.Doc();
@@ -298,7 +310,6 @@ describe('LocalMapConnection when the page goes away', () => {
       attach: () =>
         Promise.resolve({
           close: () => Promise.resolve(),
-          discard: () => Promise.resolve(),
           flush,
         }),
       store: jest.fn(),
