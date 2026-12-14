@@ -332,7 +332,7 @@ export class LocalMapStore implements MapStore, OnDestroy {
     this.persistence ??= chooseDocPersistence(
       this.loadYIndexeddb,
       this.docs,
-      error => this.reportWriteError(error)
+      error => this.reportWriteError(error, true)
     );
     return this.persistence;
   }
@@ -476,9 +476,10 @@ export class LocalMapStore implements MapStore, OnDestroy {
     }
   }
 
-  private reportWriteError(error: unknown): void {
+  private reportWriteError(error: unknown, sticky = false): void {
     console.error('Failed to write to browser storage:', error);
-    void this.showError(WRITE_ERROR);
+    if (sticky) void this.showStickyError(WRITE_ERROR);
+    else void this.showError(WRITE_ERROR);
   }
 
   private async showError(key: string): Promise<void> {

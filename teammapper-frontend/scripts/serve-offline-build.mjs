@@ -38,12 +38,23 @@ function fileFor(url) {
 }
 
 createServer(async (request, response) => {
+  // Disconnect only the test context that has finished caching the site.
+  if (request.headers.cookie?.split('; ').includes('offline=1')) {
+    request.socket.destroy();
+    return;
+  }
   try {
     const file = fileFor(request.url ?? '/');
     if (!file) throw new Error('outside the root');
     const body = await readFile(file);
     const type = contentTypes[extname(file)] ?? 'application/octet-stream';
-    response.writeHead(200, { 'Content-Type': type }).end(body);
+    // Only the service worker's cache should satisfy an offline navigation.
+    response
+      .writeHead(200, {
+        'Content-Type': type,
+        'Cache-Control': 'no-store',
+      })
+      .end(body);
   } catch {
     response.writeHead(404).end();
   }

@@ -1,4 +1,8 @@
 import '../../../../../test/fake-indexeddb';
+import {
+  installFakeLocks,
+  removeFakeLocks,
+} from '../../../../../test/fake-web-locks';
 import localforage from 'localforage';
 import * as Y from 'yjs';
 import {
@@ -66,6 +70,31 @@ describe.each(DRIVERS)('DocPersistence with %s', (_name, driver) => {
       b: 'second',
     });
   });
+
+  it.each([true, false])(
+    'keeps simultaneous edits with Web Locks available: %s',
+    async useLocks => {
+      if (useLocks) installFakeLocks();
+      try {
+        const id = nextMapId();
+        const a = new Y.Doc();
+        const b = new Y.Doc();
+        const first = await persistence.attach(id, a);
+        const second = await persistence.attach(id, b);
+        a.getMap('nodes').set('a', 'first');
+        b.getMap('nodes').set('b', 'second');
+
+        await Promise.all([first.close(), second.close()]);
+
+        expect(namesIn(await persistence.read(id))).toEqual({
+          a: 'first',
+          b: 'second',
+        });
+      } finally {
+        removeFakeLocks();
+      }
+    }
+  );
 
   it('reads nothing for a map it never stored, and creates nothing', async () => {
     const id = nextMapId();
