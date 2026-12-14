@@ -339,8 +339,7 @@ export class LocalMapStore implements MapStore, OnDestroy {
     }
   }
 
-  private async offerRetry(error: unknown): Promise<void> {
-    console.error('Failed to store a map edit:', error);
+  private async offerRetry(): Promise<void> {
     const message = await this.utilsService.translate(
       'TOASTS.ERRORS.BROWSER_STORAGE_RETRY'
     );
@@ -368,7 +367,7 @@ export class LocalMapStore implements MapStore, OnDestroy {
     this.persistence ??= chooseDocPersistence(
       this.loadYIndexeddb,
       this.docs,
-      error => void this.offerRetry(error)
+      error => this.reportWriteError(error, true)
     );
     return this.persistence;
   }
@@ -533,9 +532,10 @@ export class LocalMapStore implements MapStore, OnDestroy {
     }
   }
 
-  private reportWriteError(error: unknown): void {
+  private reportWriteError(error: unknown, sticky = false): void {
     console.error('Failed to write to browser storage:', error);
-    void this.showError(WRITE_ERROR);
+    if (sticky) void this.offerRetry();
+    else void this.showError(WRITE_ERROR);
   }
 
   private async showError(key: string): Promise<void> {

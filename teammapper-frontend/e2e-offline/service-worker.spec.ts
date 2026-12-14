@@ -56,10 +56,20 @@ test('loads the site and creates a map without a network', async ({ page }) => {
   );
   await waitForCachedSite(page);
 
-  await page.context().setOffline(true);
-  await page.reload();
-
-  await createMap(page);
+  // WebKit can fail navigation before the worker handles it when Playwright
+  // emulates offline mode. Disconnect this context at the test server instead.
+  await page
+    .context()
+    .addCookies([{ name: 'offline', value: '1', url: page.url() }]);
+  const reachable = await page.evaluate(() =>
+    fetch('/?ngsw-bypass').then(
+      () => true,
+      () => false
+    )
+  );
+  expect(reachable).toBe(false);
+  // createMap navigates to the site. Start from a fresh tab with no loaded app.
+  await createMap(await page.context().newPage());
 });
 
 /** Fail only map updates, leaving the map list and worker cache available. */

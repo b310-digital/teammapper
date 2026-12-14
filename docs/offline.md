@@ -62,10 +62,14 @@ visit uses the new version.
 
 ## Where the data lives
 
-The browser stores everything in IndexedDB, under the origin of the site:
+By default the browser stores maps in IndexedDB under the origin of the site:
 
 - Map records and node images live in the database `teammapper-offline`.
 - The content of each map lives in its own database, `teammapper-map-<uuid>`.
+
+When IndexedDB is unavailable, the app falls back to localStorage. It uses
+Web Locks to save edits from different tabs in turn. If the browser provides
+neither IndexedDB nor Web Locks, edit each map in one tab at a time.
 
 Another domain, another browser, another device or a private window sees none
 of these maps. Clearing the browser data for the site deletes them.
@@ -100,7 +104,8 @@ maps. Use HTTPS from the first deployment.
 
 - **Save failed.** Keep the tab open. Export the map as JSON before closing
   it. Free space without clearing this site's data and click the save warning
-  to retry. Unsaved changes live only in that tab.
+  to retry. The next edit also retries pending changes. Unsaved changes live
+  only in that tab.
 - **Another tab blocked the update.** Visit each older tab, resolve any save
   warning and close it. Reload the new tab and open the map again.
 - **Migration failed.** The app checks the main root, parent links and arrow

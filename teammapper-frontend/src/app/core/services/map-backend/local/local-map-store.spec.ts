@@ -12,7 +12,7 @@ import { BroadcastChannel as NodeBroadcastChannel } from 'node:worker_threads';
 import { ToastrService } from 'ngx-toastr';
 import { v4 as uuidv4 } from 'uuid';
 import * as Y from 'yjs';
-import { IndexeddbPersistence } from 'y-indexeddb';
+import { IndexeddbPersistence, PREFERRED_TRIM_SIZE } from 'y-indexeddb';
 import {
   DEFAULT_ROOT_FONT_SIZE,
   ImageReference,
@@ -1180,6 +1180,67 @@ describe('LocalMapStore', () => {
     });
   });
 
+  it('compacts the update log without losing another tab’s edits', async () => {
+    const { map, modificationSecret } = await store.createMap(ROOT_NODE);
+    const persistence = await store.docPersistence();
+    const first = new Y.Doc();
+    const second = new Y.Doc();
+    const a = await persistence.attach(map.uuid, first);
+    const b = await persistence.attach(map.uuid, second);
+    renameRootOf(first, 'From A');
+    await a.close();
+
+    const options = second.getMap('mapOptions');
+    for (let i = 0; i < PREFERRED_TRIM_SIZE; i++) {
+      options.set('counter', i);
+      await b.flush();
+    }
+    options.set('fontMaxSize', 42);
+    await b.close();
+
+    expect(await storedUpdateCount(map.uuid)).toBeLessThan(PREFERRED_TRIM_SIZE);
+    const read = await store.getMap(map.uuid, modificationSecret);
+    expect(read?.data[0].name).toBe('From A');
+    expect(read?.options.fontMaxSize).toBe(42);
+  });
+
+  it('warns when an open map write aborts and recovers on the next edit', async () => {
+    const { map, modificationSecret } = await store.createMap(ROOT_NODE);
+    const persistence = await store.docPersistence();
+    const doc = new Y.Doc();
+    const stored = await persistence.attach(map.uuid, doc);
+    const add = IDBObjectStore.prototype.add;
+    jest
+      .spyOn(IDBObjectStore.prototype, 'add')
+      .mockImplementationOnce(function (this: IDBObjectStore, value) {
+        const request = add.call(this, value);
+        request.onsuccess = () => this.transaction.abort();
+        return request;
+      });
+
+    renameRootOf(doc, 'Renamed');
+    await expect(stored.flush()).rejects.toMatchObject({ name: 'AbortError' });
+    const canLeave = () =>
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(canLeave()).toBe(false);
+    await toastShown;
+    expect(toastr.error).toHaveBeenCalledWith(
+      'TOASTS.ERRORS.BROWSER_STORAGE_RETRY',
+      undefined,
+      {
+        disableTimeOut: true,
+        tapToDismiss: false,
+      }
+    );
+
+    doc.getMap('mapOptions').set('fontMaxSize', 42);
+    await stored.close();
+    expect(canLeave()).toBe(true);
+    const read = await store.getMap(map.uuid, modificationSecret);
+    expect(read?.data[0].name).toBe('Renamed');
+    expect(read?.options.fontMaxSize).toBe(42);
+  });
+
   describe('a failed seed', () => {
     beforeEach(async () => {
       // Stamps the format number before the write fails.
@@ -1284,15 +1345,19 @@ describe('LocalMapStore', () => {
       expect(await docs.keys()).toEqual([]);
     });
 
-    it('shows the storage toast when the doc cannot be written', async () => {
-      const { map } = await fallback.createMap(ROOT_NODE);
+    it('retries a failed close after storage becomes available', async () => {
+      const { map, modificationSecret } = await fallback.createMap(ROOT_NODE);
       const tab = await attach(map.uuid);
-      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-        throw new DOMException('Quota exceeded', 'QuotaExceededError');
-      });
+      const failed = jest
+        .spyOn(Storage.prototype, 'setItem')
+        .mockImplementation(() => {
+          throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        });
 
       renameRootOf(tab.doc, 'Renamed');
-      await expect(tab.stored.close()).rejects.toBeDefined();
+      await expect(tab.stored.close()).rejects.toMatchObject({
+        name: 'QuotaExceededError',
+      });
       await toastShown;
 
       expect(toastr.error).toHaveBeenCalledWith(
@@ -1300,6 +1365,10 @@ describe('LocalMapStore', () => {
         undefined,
         { disableTimeOut: true, tapToDismiss: false }
       );
+      failed.mockRestore();
+      await tab.stored.close();
+      const read = await fallback.getMap(map.uuid, modificationSecret);
+      expect(read?.data[0].name).toBe('Renamed');
     });
   });
 });

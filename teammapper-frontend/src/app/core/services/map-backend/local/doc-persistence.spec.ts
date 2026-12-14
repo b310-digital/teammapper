@@ -1,4 +1,8 @@
 import '../../../../../test/fake-indexeddb';
+import {
+  installFakeLocks,
+  removeFakeLocks,
+} from '../../../../../test/fake-web-locks';
 import localforage from 'localforage';
 import * as Y from 'yjs';
 import {
@@ -66,6 +70,31 @@ describe.each(DRIVERS)('DocPersistence with %s', (_name, driver) => {
       b: 'second',
     });
   });
+
+  it.each([true, false])(
+    'keeps simultaneous edits with Web Locks available: %s',
+    async useLocks => {
+      if (useLocks) installFakeLocks();
+      try {
+        const id = nextMapId();
+        const a = new Y.Doc();
+        const b = new Y.Doc();
+        const first = await persistence.attach(id, a);
+        const second = await persistence.attach(id, b);
+        a.getMap('nodes').set('a', 'first');
+        b.getMap('nodes').set('b', 'second');
+
+        await Promise.all([first.close(), second.close()]);
+
+        expect(namesIn(await persistence.read(id))).toEqual({
+          a: 'first',
+          b: 'second',
+        });
+      } finally {
+        removeFakeLocks();
+      }
+    }
+  );
 
   it('reads nothing for a map it never stored, and creates nothing', async () => {
     const id = nextMapId();
@@ -135,57 +164,5 @@ describe.each(DRIVERS)('DocPersistence with %s', (_name, driver) => {
     doc.getMap('nodes').set('b', 'after');
 
     expect(namesIn(await persistence.read(id))).toEqual({ a: 'first' });
-  });
-});
-
-it('rejects an aborted edit and retries it without losing subsequent edits', async () => {
-  const report = jest.fn();
-  const persistence = await chooseDocPersistence(
-    loadYIndexeddb,
-    localforage.createInstance({ name: 'abort-test' }),
-    report
-  );
-  const doc = new Y.Doc();
-  const stored = await persistence.attach('abort-test', doc);
-  const add = IDBObjectStore.prototype.add;
-  const spy = jest
-    .spyOn(IDBObjectStore.prototype, 'add')
-    .mockImplementationOnce(function (this: IDBObjectStore, value: unknown) {
-      const request = add.call(this, value);
-      this.transaction.abort();
-      return request;
-    });
-  doc.getMap('nodes').set('a', 'first');
-  await expect(stored.flush()).rejects.toBeDefined();
-  spy.mockRestore();
-  const canLeave = () =>
-    window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
-  expect(canLeave()).toBe(false);
-  expect(report).toHaveBeenCalledTimes(1);
-  expect(await persistence.read('abort-test')).toBeNull();
-  doc.getMap('nodes').set('b', 'second');
-  await stored.close();
-  expect(canLeave()).toBe(true);
-  expect(namesIn(await persistence.read('abort-test'))).toEqual({
-    a: 'first',
-    b: 'second',
-  });
-});
-
-it('keeps edits from both tabs when compacting the update log', async () => {
-  const persistence = await chooseDocPersistence(
-    loadYIndexeddb,
-    localforage.createInstance({ name: 'compact-test' }),
-    jest.fn()
-  );
-  const { PREFERRED_TRIM_SIZE } = await loadYIndexeddb();
-  const first = updateWith('a', 'a');
-  for (let i = 1; i < PREFERRED_TRIM_SIZE; i++) {
-    await persistence.store('compact', first);
-  }
-  await persistence.store('compact', updateWith('b', 'b'));
-  expect(namesIn(await persistence.read('compact'))).toEqual({
-    a: 'a',
-    b: 'b',
   });
 });

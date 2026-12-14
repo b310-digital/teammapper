@@ -55,70 +55,71 @@ export interface DocPersistence {
 /** How long an attached doc stays unchanged before its state is written. */
 export const DOC_WRITE_DEBOUNCE_MS = 1000;
 
-/** Both drivers retain failed updates until a retry commits them. */
+/**
+ * Picks the persistence for the driver localforage chose for `docs`:
+ * the y-indexeddb update log on IndexedDB, and one merged update per map
+ * in `docs` on other drivers.
+ *
+ * @param onWriteError reports a failed write of an attached doc, which runs
+ * after the caller returned
+ */
 export async function chooseDocPersistence(
   loadYIndexeddb: YIndexeddbLoader,
   docs: LocalForage,
   onWriteError: (error: unknown) => void
 ): Promise<DocPersistence> {
   await docs.ready();
-  const indexed = docs.driver() === localforage.INDEXEDDB;
-  const storage = indexed
-    ? indexeddbStorage(await loadYIndexeddb())
-    : mergedStorage(docs);
-  return {
-    ...storage,
-    async attach(mapId, doc) {
-      const stored = await storage.read(mapId);
-      const initial = doc.store.clients.size
-        ? Y.encodeStateAsUpdate(doc)
-        : null;
-      if (stored) Y.applyUpdate(doc, stored, storage);
-      return new AttachedDoc(
-        doc,
-        update => storage.store(mapId, update),
-        onWriteError,
-        indexed,
-        initial
-      );
-    },
-  };
+  return docs.driver() === localforage.INDEXEDDB
+    ? indexeddbPersistence(await loadYIndexeddb(), onWriteError)
+    : new MergedUpdatePersistence(docs, onWriteError);
 }
 
-type StorageDriver = Omit<DocPersistence, 'attach'>;
-
-/** Serialize the fallback driver's entire read/merge/write across tabs. */
-function mergedStorage(docs: LocalForage): StorageDriver {
-  const read = (id: string) => docs.getItem<Uint8Array>(id);
-  return {
-    read,
-    store: (id, update) =>
-      withLock('teammapper-merge-' + id, async () => {
-        const stored = await read(id);
-        await docs.setItem(
-          id,
-          stored ? Y.mergeUpdates([stored, update]) : update
-        );
-      }),
-    delete: id => docs.removeItem(id),
-  };
-}
-
-/** Keep the existing y-indexeddb layout, but own the write transactions.
- * A later empty transaction cannot tell us whether an earlier write aborted.
+/**
+ * Keeps each doc as one merged update under the map id in `docs`. Every write
+ * merges the stored update with the doc's state, so the edits another tab
+ * stored in between stay.
  */
-function indexeddbStorage(yIndexeddb: YIndexeddb): StorageDriver {
-  return {
-    store: (mapId, update) =>
-      addUpdate(mapDatabaseName(mapId), update, yIndexeddb.PREFERRED_TRIM_SIZE),
-    read: async mapId => {
-      const updates = await readUpdates(mapDatabaseName(mapId));
-      return updates.length > 0 ? Y.mergeUpdates(updates) : null;
-    },
-    delete: mapId => yIndexeddb.clearDocument(mapDatabaseName(mapId)),
-  };
+class MergedUpdatePersistence implements DocPersistence {
+  constructor(
+    private readonly docs: LocalForage,
+    private readonly onWriteError: (error: unknown) => void
+  ) {}
+
+  async attach(mapId: string, doc: Y.Doc): Promise<StoredDoc> {
+    const stored = await this.read(mapId);
+    const initial = doc.store.clients.size ? Y.encodeStateAsUpdate(doc) : null;
+    if (stored) Y.applyUpdate(doc, stored, this);
+    return new AttachedDoc(
+      doc,
+      update => this.store(mapId, update),
+      this.onWriteError,
+      initial
+    );
+  }
+
+  async store(mapId: string, update: Uint8Array): Promise<void> {
+    // A migration can already hold the map's migration lock here.
+    await withLock(`teammapper-offline-save-${mapId}`, async () => {
+      const stored = await this.read(mapId);
+      const merged = stored ? Y.mergeUpdates([stored, update]) : update;
+      await this.docs.setItem(mapId, merged);
+    });
+  }
+
+  read(mapId: string): Promise<Uint8Array | null> {
+    return this.docs.getItem<Uint8Array>(mapId);
+  }
+
+  delete(mapId: string): Promise<void> {
+    return this.docs.removeItem(mapId);
+  }
 }
 
+/**
+ * Both drivers must drain queued edits before a reload or migration.
+ * IndexedDB writes immediately. Only the fallback driver debounces.
+ * A failed close detaches the listener but keeps the batch available for retry.
+ */
 class AttachedDoc implements StoredDoc {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private writing: Promise<void> | null = null;
@@ -128,8 +129,8 @@ class AttachedDoc implements StoredDoc {
     private readonly doc: Y.Doc,
     private readonly write: (update: Uint8Array) => Promise<void>,
     private readonly report: (error: unknown) => void,
-    private readonly immediate: boolean,
-    initial: Uint8Array | null
+    initial: Uint8Array | null,
+    private readonly database?: IDBDatabase
   ) {
     doc.on('update', this.schedule);
     if (initial) this.schedule(initial);
@@ -137,14 +138,14 @@ class AttachedDoc implements StoredDoc {
 
   close(): Promise<void> {
     this.doc.off('update', this.schedule);
-    return this.flush();
+    return this.flush().then(() => this.database?.close());
   }
 
   private readonly schedule = (update: Uint8Array): void => {
     window.addEventListener('beforeunload', this.warnBeforeUnload);
     this.pending.push(update);
     if (this.timer !== null) clearTimeout(this.timer);
-    if (this.immediate) this.start();
+    if (this.database) this.start();
     else this.timer = setTimeout(() => this.start(), DOC_WRITE_DEBOUNCE_MS);
   };
 
@@ -189,6 +190,46 @@ class AttachedDoc implements StoredDoc {
   }
 }
 
+/**
+ * Keep the y-indexeddb layout, but own the write transactions. The provider
+ * does not report failed writes, and a later transaction can succeed even
+ * after the one holding the edit aborted.
+ */
+function indexeddbPersistence(
+  yIndexeddb: YIndexeddb,
+  onWriteError: (error: unknown) => void
+): DocPersistence {
+  return {
+    attach: async (mapId, doc) => {
+      const database = await createOrOpen(mapDatabaseName(mapId));
+      try {
+        const updates = await loadUpdates(database);
+        const initial = doc.store.clients.size
+          ? Y.encodeStateAsUpdate(doc)
+          : null;
+        for (const update of updates) Y.applyUpdate(doc, update, database);
+        return new AttachedDoc(
+          doc,
+          update =>
+            appendUpdate(database, update, yIndexeddb.PREFERRED_TRIM_SIZE),
+          onWriteError,
+          initial,
+          database
+        );
+      } catch (error) {
+        database.close();
+        throw error;
+      }
+    },
+    store: (mapId, update) => addUpdate(mapDatabaseName(mapId), update),
+    read: async mapId => {
+      const updates = await readUpdates(mapDatabaseName(mapId));
+      return updates.length > 0 ? Y.mergeUpdates(updates) : null;
+    },
+    delete: mapId => yIndexeddb.clearDocument(mapDatabaseName(mapId)),
+  };
+}
+
 // The object store in which y-indexeddb keeps the updates of a doc.
 const UPDATES_STORE = 'updates';
 
@@ -216,42 +257,77 @@ function openMapDatabase(
   });
 }
 
-/** Adds an update to the database of a map, as y-indexeddb would. */
-async function addUpdate(
-  name: string,
-  update: Uint8Array,
-  trimSize: number
-): Promise<void> {
+async function createOrOpen(name: string): Promise<IDBDatabase> {
   const database = await openMapDatabase(name, true);
   if (!database) throw new Error(`Failed to open the database ${name}`);
+  database.onversionchange = () => database.close();
+  return database;
+}
+
+async function addUpdate(name: string, update: Uint8Array): Promise<void> {
+  const database = await createOrOpen(name);
   try {
-    const transaction = database.transaction(UPDATES_STORE, 'readwrite');
-    const store = transaction.objectStore(UPDATES_STORE);
-    const added = store.add(update);
-    // Compact inside the same transaction so concurrent appends cannot be lost.
-    added.onsuccess = () => {
-      if (Number(added.result) % trimSize !== 0) return;
-      const all = store.getAll();
-      all.onsuccess = () => {
-        // Applying to a fresh doc also garbage collects deleted content.
-        const compact = new Y.Doc();
-        try {
-          Y.applyUpdate(compact, Y.mergeUpdates(all.result));
-          store.clear();
-          store.add(Y.encodeStateAsUpdate(compact));
-        } finally {
-          compact.destroy();
-        }
-      };
-    };
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = transaction.onabort = () =>
-        reject(transaction.error ?? new Error('Map write aborted'));
-    });
+    await appendUpdate(database, update);
   } finally {
     database.close();
   }
+}
+
+/**
+ * Compact in the same transaction so another tab cannot append between
+ * reading and replacing the updates. Rebuild a fresh doc to collect deleted
+ * content without changing the open map or its undo history.
+ */
+function compactUpdates(store: IDBObjectStore): void {
+  const all = store.getAll();
+  all.onsuccess = () => {
+    const doc = new Y.Doc();
+    try {
+      Y.applyUpdate(doc, Y.mergeUpdates(all.result));
+      const state = Y.encodeStateAsUpdate(doc);
+      store.clear();
+      store.add(state);
+    } catch {
+      store.transaction.abort();
+    } finally {
+      doc.destroy();
+    }
+  };
+}
+
+async function appendUpdate(
+  database: IDBDatabase,
+  update: Uint8Array,
+  trimSize?: number
+): Promise<void> {
+  const transaction = database.transaction(UPDATES_STORE, 'readwrite');
+  const store = transaction.objectStore(UPDATES_STORE);
+  const added = store.add(update);
+  // Clearing an auto-increment store keeps the key generator. Use its key
+  // to bound the log without counting every entry on every keystroke.
+  if (trimSize) {
+    added.addEventListener('success', () => {
+      if (Number(added.result) % trimSize === 0) compactUpdates(store);
+    });
+  }
+  await new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () =>
+      reject(
+        transaction.error ?? new DOMException('Write aborted', 'AbortError')
+      );
+  });
+}
+
+function loadUpdates(database: IDBDatabase): Promise<Uint8Array[]> {
+  const request = database
+    .transaction(UPDATES_STORE, 'readonly')
+    .objectStore(UPDATES_STORE)
+    .getAll();
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
 }
 
 /** The updates in the database of a map, none when it has no database. */
@@ -259,14 +335,7 @@ async function readUpdates(name: string): Promise<Uint8Array[]> {
   const database = await openMapDatabase(name, false);
   if (!database) return [];
   try {
-    const request = database
-      .transaction(UPDATES_STORE, 'readonly')
-      .objectStore(UPDATES_STORE)
-      .getAll();
-    return await new Promise((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+    return await loadUpdates(database);
   } finally {
     database.close();
   }
