@@ -39,35 +39,20 @@ export class StorageService {
    */
   public async getAll(): Promise<unknown[]> {
     const keys = await localforage.keys();
-    const values = await Promise.all(
-      keys.map(async (key: string) => {
-        return new Promise((resolve, _reject) => {
-          this.get(key).then((value: unknown) => {
-            resolve(value);
-          });
-        });
-      })
-    );
-
-    return values;
+    return Promise.all(keys.map(key => this.get(key)));
   }
 
   /**
-   * Return all the saved keys in the storage.
+   * Return all the saved keys and values in the storage.
    */
   public async getAllEntries(): Promise<[string, unknown][]> {
     const keys = await localforage.keys();
-    const entries = await Promise.all(
-      keys.map(async (key: string) => {
-        return new Promise<[string, unknown]>((resolve, _reject) => {
-          this.get(key).then((value: unknown) => {
-            resolve([key, value]);
-          });
-        });
-      })
+    return Promise.all(
+      keys.map(async (key): Promise<[string, unknown]> => [
+        key,
+        await this.get(key),
+      ])
     );
-
-    return entries;
   }
 
   /**
@@ -85,28 +70,28 @@ export class StorageService {
    * Save an item in the storage.
    */
   public async set(key: string, item: unknown): Promise<void> {
-    localforage.setItem(key, item);
+    await localforage.setItem(key, item);
   }
 
   /**
    * Remove an item from the storage.
    */
-  public async remove(key: string): Promise<void> {
-    localforage.removeItem(key);
+  public remove(key: string): Promise<void> {
+    return localforage.removeItem(key);
   }
 
   /**
-   * Check if an item exist in the storage. Return true if it exist, false otherwise.
+   * Check if a key has a stored value.
    */
   public async exist(key: string): Promise<boolean> {
-    return !!this.get(key);
+    return (await this.get(key)) !== null;
   }
 
   /**
    * Remove all the items from the storage.
    */
-  public async clear(): Promise<void> {
-    localforage.clear();
+  public clear(): Promise<void> {
+    return localforage.clear();
   }
 
   /**
