@@ -12,7 +12,7 @@ import { BroadcastChannel as NodeBroadcastChannel } from 'node:worker_threads';
 import { ToastrService } from 'ngx-toastr';
 import { v4 as uuidv4 } from 'uuid';
 import * as Y from 'yjs';
-import { IndexeddbPersistence } from 'y-indexeddb';
+import { IndexeddbPersistence, PREFERRED_TRIM_SIZE } from 'y-indexeddb';
 import {
   DEFAULT_ROOT_FONT_SIZE,
   ImageReference,
@@ -1157,6 +1157,55 @@ describe('LocalMapStore', () => {
     });
   });
 
+  it('compacts the update log without losing another tab’s edits', async () => {
+    const { map, modificationSecret } = await store.createMap(ROOT_NODE);
+    const persistence = await store.docPersistence();
+    const first = new Y.Doc();
+    const second = new Y.Doc();
+    const a = await persistence.attach(map.uuid, first);
+    const b = await persistence.attach(map.uuid, second);
+    renameRootOf(first, 'From A');
+    await a.close();
+
+    const options = second.getMap('mapOptions');
+    for (let i = 0; i < PREFERRED_TRIM_SIZE; i++) options.set('counter', i);
+    options.set('fontMaxSize', 42);
+    await b.close();
+
+    expect(await storedUpdateCount(map.uuid)).toBeLessThan(PREFERRED_TRIM_SIZE);
+    const read = await store.getMap(map.uuid, modificationSecret);
+    expect(read?.data[0].name).toBe('From A');
+    expect(read?.options.fontMaxSize).toBe(42);
+  });
+
+  it('warns when an open map write aborts and recovers on the next edit', async () => {
+    const { map, modificationSecret } = await store.createMap(ROOT_NODE);
+    const persistence = await store.docPersistence();
+    const doc = new Y.Doc();
+    const stored = await persistence.attach(map.uuid, doc);
+    const add = IDBObjectStore.prototype.add;
+    jest
+      .spyOn(IDBObjectStore.prototype, 'add')
+      .mockImplementationOnce(function (this: IDBObjectStore, value) {
+        const request = add.call(this, value);
+        request.onsuccess = () => this.transaction.abort();
+        return request;
+      });
+
+    renameRootOf(doc, 'Renamed');
+    await stored.flush();
+    await toastShown;
+    expect(toastr.error).toHaveBeenCalledWith(STORAGE_FAILED_TOAST, undefined, {
+      disableTimeOut: true,
+    });
+
+    doc.getMap('mapOptions').set('fontMaxSize', 42);
+    await stored.close();
+    const read = await store.getMap(map.uuid, modificationSecret);
+    expect(read?.data[0].name).toBe('Renamed');
+    expect(read?.options.fontMaxSize).toBe(42);
+  });
+
   describe('a failed seed', () => {
     beforeEach(async () => {
       // Stamps the format number before the write fails.
@@ -1272,7 +1321,11 @@ describe('LocalMapStore', () => {
       await tab.stored.close();
       await toastShown;
 
-      expect(toastr.error).toHaveBeenCalledWith(STORAGE_FAILED_TOAST);
+      expect(toastr.error).toHaveBeenCalledWith(
+        STORAGE_FAILED_TOAST,
+        undefined,
+        { disableTimeOut: true }
+      );
     });
   });
 });

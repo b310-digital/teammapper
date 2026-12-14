@@ -11,16 +11,26 @@ const writersLockName = (formatNumber: number): string =>
 /** False in a browser without the Web Locks API, such as over plain http. */
 const hasLocks = (): boolean => 'locks' in navigator;
 
+const localTasks = new Map<string, Promise<void>>();
+
 /**
  * Runs the task while no other tab of the site runs one under the same
- * name. A browser without the Web Locks API runs it at once.
+ * name. Without Web Locks we can still serialize tasks within this tab.
  */
 export async function withLock(
   name: string,
   task: () => Promise<void>
 ): Promise<void> {
-  if (!hasLocks()) return task();
-  await navigator.locks.request(name, task);
+  if (hasLocks()) return navigator.locks.request(name, task);
+
+  const previous = localTasks.get(name) ?? Promise.resolve();
+  const current = previous.then(task, task);
+  localTasks.set(name, current);
+  try {
+    await current;
+  } finally {
+    if (localTasks.get(name) === current) localTasks.delete(name);
+  }
 }
 
 /**
