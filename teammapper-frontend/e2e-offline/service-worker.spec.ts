@@ -55,6 +55,10 @@ test('loads the site and creates a map without a network', async ({ page }) => {
     'A browser registers a service worker in a secure context only'
   );
   await waitForCachedSite(page);
+  await expect(page.getByText('Ready offline', { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.getByText(/TeamMapper \d+\./)).toBeVisible();
 
   // WebKit can fail navigation before the worker handles it when Playwright
   // emulates offline mode. Disconnect this context at the test server instead.
@@ -115,20 +119,23 @@ for (const failure of ['abort', 'quota'] as const) {
       await context.addCookies([
         { name: 'upgrade-test', value: 'next', url: page.url() },
       ]);
-      await page.evaluate(() =>
-        navigator.serviceWorker.controller?.postMessage({
-          action: 'CHECK_FOR_UPDATES',
-          nonce: 1,
-        })
-      );
-      const update = page.getByText('A new version of TeamMapper is ready', {
-        exact: false,
-      });
-      await expect(update).toBeVisible({ timeout: 60_000 });
+      const status = page.locator('teammapper-offline-badge .save');
+      await expect(status).toContainText('Saved');
+      await status.click();
+      const check = page.getByRole('button', { name: 'Check for updates' });
+      await check.click();
+      const update = page.getByRole('button', { name: 'Update now' });
+      await expect(update).toBeVisible({ timeout: 60000 });
+      await page.getByRole('button', { name: 'Later' }).click();
+      await expect(update).toBeHidden();
+      await status.click();
+      await check.click();
+      await expect(update).toBeVisible();
       await failWrites(page, failure);
       await addChild(page, 'Root node', 'Last edit');
       const retry = page.getByText('Keep this tab open', { exact: false });
       await expect(retry).toBeVisible();
+      await expect(status).toContainText('Not saved');
       await update.click();
       await expect(page.getByText('Last edit', { exact: true })).toBeVisible();
       // A second tab attempts the migration while this tab still cannot save.
@@ -155,3 +162,32 @@ for (const failure of ['abort', 'quota'] as const) {
     }
   );
 }
+
+test('offers a downloaded update on reconnect and reopens the saved map', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await createMap(page);
+  test.skip(
+    !process.env.CI && !(await page.evaluate(() => window.isSecureContext)),
+    'Requires a secure origin'
+  );
+  await waitForCachedSite(page);
+  await page.reload();
+  await expect(page.locator('#add-tree-button')).toBeEnabled();
+  await addChild(page, 'Root node', 'Before reconnect');
+  await context.addCookies([
+    { name: 'upgrade-test', value: 'next', url: page.url() },
+  ]);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const update = page.getByRole('button', { name: 'Update now' });
+  await expect(update).toBeVisible({ timeout: 60_000 });
+  await update.click();
+  await expect(page.getByText('Root node v2 v3', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByText('Before reconnect', { exact: true })
+  ).toBeVisible();
+});

@@ -235,8 +235,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "文件大小超过 1 MB，可能会导致导入时出现问题。请通过删除图片等方式减小文件大小。"
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "TeamMapper 新版本已就绪。点击此处重新加载。",
-    "APP_UPDATE_BROKEN": "TeamMapper 需要重新加载才能继续使用。点击此处重新加载。",
+    "APP_UPDATE_READY": "TeamMapper 新版本已就绪。",
+    "APP_UPDATE_BROKEN": "TeamMapper 需要重新加载才能继续使用。",
     "SUCCESSFULLY_DUPLICATED": "思维导图复制成功！",
     "URL_COPIED": "成功复制 URL",
     "NODE_COPIED": "节点复制成功",
@@ -327,6 +327,19 @@
     "FONT_INCREMENT": "字体大小步长"
   },
   "OFFLINE_MODE": {
+    "SAVING": "正在保存…",
+    "UNSAVED": "未保存",
+    "SAVED": "已保存",
+    "PREPARING": "正在准备离线访问…",
+    "READY": "可离线使用",
+    "UNAVAILABLE": "无法离线使用",
+    "CHECK": "检查更新",
+    "CHECKING": "正在检查…",
+    "CURRENT": "已是最新版本",
+    "CHECK_FAILED": "检查更新失败，请重试。",
+    "UPDATE": "立即更新",
+    "LATER": "稍后",
+    "RELOAD": "重新加载",
     "LABEL": "离线模式",
     "DESCRIPTION": "您的思维导图只保存在此浏览器中。其他人无法打开或编辑它们，所做的更改也不会与其他人或设备同步。"
   },

@@ -1,10 +1,18 @@
 import '../../../../../test/fake-indexeddb';
+import { TestBed } from '@angular/core/testing';
+import { originalMap } from '../../../../../test/offline-map-fixtures';
 import localforage from 'localforage';
 import * as Y from 'yjs';
 import { chooseDocPersistence, DocPersistence } from './doc-persistence';
-import { newRootNode, seedMapDoc, migrateMapDoc } from './map-database';
+import {
+  newRootNode,
+  seedMapDoc,
+  migrateMapDoc,
+  readMapDoc,
+} from './map-database';
 import {
   DataMigration,
+  MAP_FORMAT,
   MapFormat,
   mapFormatNumber,
   NewerMapFormatError,
@@ -75,6 +83,35 @@ describe('map database', () => {
     }
     return id;
   }
+
+  it.each([false, true])(
+    'opens the original map layout with a format stamp: %s',
+    async stamped => {
+      const id = nextMapId();
+      const format = TestBed.inject(MAP_FORMAT);
+      await persistence.store(id, originalMap(stamped));
+      await migrateMapDoc(persistence, id, format);
+      const migrated = await persistence.read(id);
+      await migrateMapDoc(persistence, id, format);
+      expect(await persistence.read(id)).toEqual(migrated);
+      expect(mapFormatNumber(await stored(id))).toBe(format.formatNumber);
+      const content = await readMapDoc(persistence, id);
+      expect(content.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'root',
+            name: 'Garden',
+            isRoot: true,
+            colors: expect.objectContaining({ background: '#224422' }),
+          }),
+          expect.objectContaining({ id: 'a', name: 'Apples', parent: 'root' }),
+          expect.objectContaining({ id: 'b', name: 'Pears', parent: 'root' }),
+        ])
+      );
+      expect(content.arrows).toEqual([{ source: 'a', target: 'b' }]);
+      expect(content.options.fontMaxSize).toBe(42);
+    }
+  );
 
   describe('seedMapDoc', () => {
     it('stamps the format number into the new map', async () => {

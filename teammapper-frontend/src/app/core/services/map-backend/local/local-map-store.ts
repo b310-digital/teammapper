@@ -1,4 +1,5 @@
-import { Injectable, OnDestroy, inject } from '@angular/core';
+import { SaveStatus } from '../../app-update/save-status';
+import { Injectable, OnDestroy, effect, inject } from '@angular/core';
 import {
   CachedAdminMapEntry,
   ImageReference,
@@ -118,6 +119,7 @@ export class LocalMapStore implements MapStore, OnDestroy {
   private toastrService = inject(ToastrService);
   private utilsService = inject(UtilsService);
   private loadYIndexeddb = inject(Y_INDEXEDDB_LOADER);
+  private saveStatus = inject(SaveStatus);
   private format = inject(MAP_FORMAT);
 
   private readonly maps = createStore('maps');
@@ -329,10 +331,21 @@ export class LocalMapStore implements MapStore, OnDestroy {
     };
   }
 
+  constructor() {
+    // A subsequent edit can retry a failed write without a click on the toast.
+    effect(() => {
+      if (this.saveStatus.saved()) this.clearRetry();
+    });
+  }
+
   /** Also covers connections still closing after navigation. */
   async flush(): Promise<void> {
     if (this.outdated) await this.stopStoring();
     else await Promise.all([...this.saves].map(save => save()));
+    this.clearRetry();
+  }
+
+  private clearRetry(): void {
     if (this.retryToast !== null) {
       this.toastrService.clear(this.retryToast);
       this.retryToast = null;
@@ -343,7 +356,7 @@ export class LocalMapStore implements MapStore, OnDestroy {
     const message = await this.utilsService.translate(
       'TOASTS.ERRORS.BROWSER_STORAGE_RETRY'
     );
-    if (this.retryToast !== null) return;
+    if (this.retryToast !== null || this.saveStatus.saved()) return;
     const toast = this.toastrService.error(message, undefined, {
       disableTimeOut: true,
       tapToDismiss: false,
@@ -367,7 +380,8 @@ export class LocalMapStore implements MapStore, OnDestroy {
     this.persistence ??= chooseDocPersistence(
       this.loadYIndexeddb,
       this.docs,
-      error => this.reportWriteError(error, true)
+      error => this.reportWriteError(error, true),
+      this.saveStatus
     );
     return this.persistence;
   }

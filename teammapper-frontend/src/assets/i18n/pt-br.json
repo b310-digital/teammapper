@@ -235,8 +235,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "The file is exceeding 1 MB in file size and could cause problems during import. Please reduce the file size e.g. by removing images."
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "Uma nova versão do TeamMapper está pronta. Clique aqui para recarregar.",
-    "APP_UPDATE_BROKEN": "O TeamMapper precisa ser recarregado para continuar funcionando. Clique aqui para recarregar.",
+    "APP_UPDATE_READY": "Uma nova versão do TeamMapper está pronta.",
+    "APP_UPDATE_BROKEN": "O TeamMapper precisa ser recarregado para continuar funcionando.",
     "SUCCESSFULLY_DUPLICATED": "Mindmap duplicado com sucesso!",
     "URL_COPIED": "URL copiado com sucesso",
     "NODE_COPIED": "Nó copiado com sucesso!",
@@ -327,6 +327,19 @@
     "FONT_INCREMENT": "Font size step"
   },
   "OFFLINE_MODE": {
+    "SAVING": "Salvando…",
+    "UNSAVED": "Não salvo",
+    "SAVED": "Salvo",
+    "PREPARING": "Preparando acesso offline…",
+    "READY": "Disponível offline",
+    "UNAVAILABLE": "Acesso offline indisponível",
+    "CHECK": "Verificar atualizações",
+    "CHECKING": "Verificando…",
+    "CURRENT": "Atualizado",
+    "CHECK_FAILED": "Falha ao verificar atualizações. Tente novamente.",
+    "UPDATE": "Atualizar agora",
+    "LATER": "Mais tarde",
+    "RELOAD": "Recarregar",
     "LABEL": "Modo offline",
     "DESCRIPTION": "Seus mapas mentais ficam neste navegador. Ninguém mais pode abri-los ou editá-los, e as alterações não são sincronizadas com outras pessoas ou dispositivos."
   },

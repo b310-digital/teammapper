@@ -14,11 +14,12 @@ const migration = (formatNumber: number): DataMigration => ({
 });
 
 describe('map format', () => {
-  it('reads and writes format number 1 with no data migration by default', () => {
-    expect(TestBed.inject(MAP_FORMAT)).toEqual({
-      formatNumber: 1,
-      migrations: [],
-    });
+  it('registers each migration exactly once in ascending order from format 2', () => {
+    const { formatNumber, migrations } = TestBed.inject(MAP_FORMAT);
+    expect(formatNumber).toBe(1 + migrations.length);
+    expect(migrations.map(step => step.formatNumber)).toEqual(
+      Array.from({ length: migrations.length }, (_, index) => index + 2)
+    );
   });
 
   describe('mapFormatNumber', () => {

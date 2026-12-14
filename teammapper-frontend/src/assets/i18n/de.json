@@ -238,8 +238,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "Die Datei ist größer als 1 MB und kann möglicherweise später nicht importiert werden. Bitte Datei verkleinern (z.B. Bilder entfernen)."
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "Eine neue Version von TeamMapper ist bereit. Klicke hier, um neu zu laden.",
-    "APP_UPDATE_BROKEN": "TeamMapper muss neu geladen werden, um weiter zu funktionieren. Klicke hier, um neu zu laden.",
+    "APP_UPDATE_READY": "Eine neue Version von TeamMapper ist bereit.",
+    "APP_UPDATE_BROKEN": "TeamMapper muss neu geladen werden, um weiter zu funktionieren.",
     "SUCCESSFULLY_DUPLICATED": "Mindmap erfolgreich dupliziert!",
     "URL_COPIED": "URL erfolgreich kopiert!",
     "NODE_COPIED": "Knoten erfolgreich kopiert!",
@@ -328,6 +328,19 @@
     "LINKS": "Links"
   },
   "OFFLINE_MODE": {
+    "SAVING": "Speichert…",
+    "UNSAVED": "Nicht gespeichert",
+    "SAVED": "Gespeichert",
+    "PREPARING": "Offlinezugriff wird vorbereitet…",
+    "READY": "Offline verfügbar",
+    "UNAVAILABLE": "Offlinezugriff nicht verfügbar",
+    "CHECK": "Nach Updates suchen",
+    "CHECKING": "Suche läuft…",
+    "CURRENT": "Aktuell",
+    "CHECK_FAILED": "Updateprüfung fehlgeschlagen. Erneut versuchen.",
+    "UPDATE": "Jetzt aktualisieren",
+    "LATER": "Später",
+    "RELOAD": "Neu laden",
     "LABEL": "Offline-Modus",
     "DESCRIPTION": "Deine Mindmaps bleiben in diesem Browser. Niemand sonst kann sie öffnen oder bearbeiten, und Änderungen werden nicht mit anderen Personen oder Geräten synchronisiert."
   },
