@@ -90,8 +90,7 @@ Image uploads are limited to 150,000 bytes per image and 2,000,000 bytes per map
 The JSON map list only shows maps saved in the JSON format. Earlier offline
 builds stored Yjs updates and map records in separate browser storage.
 To bring those maps into this build, open the previous build on the same
-origin and export each map as JSON. In the new build, create an offline map
-and import the JSON file from the editor.
+origin, export each map as JSON and restore the files from the map list.
 
 ### Recover from a failed save
 
@@ -99,6 +98,16 @@ Keep the editor tab open. The browser keeps the last committed copy. Free
 space without clearing this site's data and click the save warning to retry.
 The next edit also retries the pending changes. To save unsaved changes in a
 separate file, export the open map as JSON.
+
+## Back up and restore
+
+Use **Download backup** beside a map or **Download all backups** in the map
+list. These downloads contain the last committed edits, including node images,
+arrows, map settings and dates. You can download backups without opening maps.
+
+Use **Restore backup** in the map list to load either file on this browser or
+another device. Restored maps get new addresses, and existing maps stay in
+the list. Standard TeamMapper JSON exports also work with **Restore backup**.
 
 ## Switched off
 

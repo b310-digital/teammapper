@@ -15,3 +15,13 @@ div.content {
     margin-bottom: 0;
   }
 }
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.map-actions {
+  display: flex;
+}
