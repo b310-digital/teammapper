@@ -1,127 +1,115 @@
 import { DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import {
-  SwUpdate,
-  UnrecoverableStateEvent,
-  VersionEvent,
-} from '@angular/service-worker';
-import { ToastrService } from 'ngx-toastr';
+import { SwUpdate, VersionEvent } from '@angular/service-worker';
 import { Subject } from 'rxjs';
-import { UtilsService } from '../utils/utils.service';
+import { SettingsService } from '../settings/settings.service';
 import { AppUpdateService, SAVE_BEFORE_RELOAD } from './app-update.service';
 
-const VERSION = { hash: 'abc' };
-const VERSION_READY: VersionEvent = {
+const version = { hash: 'abc' };
+const ready: VersionEvent = {
   type: 'VERSION_READY',
-  currentVersion: VERSION,
+  currentVersion: version,
   latestVersion: { hash: 'def' },
 };
 
 describe('AppUpdateService', () => {
-  let versionUpdates: Subject<VersionEvent>;
-  let unrecoverable: Subject<UnrecoverableStateEvent>;
-  let toastTaps: Subject<void>;
-  let toastrService: { info: jest.Mock };
-  let reload: jest.Mock;
-
-  /** Creates the service with a worker that is on when `isEnabled` holds. */
-  function setup(isEnabled = true): AppUpdateService {
-    versionUpdates = new Subject();
-    unrecoverable = new Subject();
-    toastTaps = new Subject();
-    toastrService = { info: jest.fn(() => ({ onTap: toastTaps })) };
-    reload = jest.fn();
+  function setup(isEnabled = true) {
+    const versionUpdates = new Subject<VersionEvent>();
+    const unrecoverable = new Subject<void>();
+    const checkForUpdate = jest.fn().mockResolvedValue(false);
+    const reload = jest.fn();
+    const save = jest.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
+        AppUpdateService,
+        { provide: SAVE_BEFORE_RELOAD, useValue: save },
         {
           provide: SwUpdate,
-          useValue: { isEnabled, versionUpdates, unrecoverable },
+          useValue: {
+            isEnabled,
+            versionUpdates,
+            unrecoverable,
+            checkForUpdate,
+          },
         },
-        { provide: ToastrService, useValue: toastrService },
         {
-          provide: UtilsService,
-          useValue: { translate: jest.fn(async (key: string) => key) },
+          provide: SettingsService,
+          useValue: {
+            getCachedSystemSettings: () => ({ info: { version: '1.2.3' } }),
+          },
         },
-        { provide: DOCUMENT, useValue: { location: { reload } } },
+        {
+          provide: DOCUMENT,
+          useValue: Object.assign(new EventTarget(), { location: { reload } }),
+        },
       ],
     });
-    return TestBed.inject(AppUpdateService);
+    const app = TestBed.inject(AppUpdateService);
+    app.watch();
+    return { app, versionUpdates, unrecoverable, checkForUpdate, save, reload };
   }
 
-  /** Lets the awaited translation resolve. */
-  const flush = () => new Promise(resolve => setTimeout(resolve));
-
-  it('offers a reload once the worker holds a new version', async () => {
-    setup().watch();
-
-    versionUpdates.next(VERSION_READY);
-    await flush();
-
-    expect(toastrService.info).toHaveBeenCalledWith(
-      'TOASTS.APP_UPDATE_READY',
-      '',
-      { disableTimeOut: true, tapToDismiss: false }
-    );
-  });
-
-  it('offers a reload once the worker cache breaks', async () => {
-    setup().watch();
-
-    unrecoverable.next({ type: 'UNRECOVERABLE_STATE', reason: 'gone' });
-    await flush();
-
-    expect(toastrService.info).toHaveBeenCalledWith(
-      'TOASTS.APP_UPDATE_BROKEN',
-      '',
-      { disableTimeOut: true, tapToDismiss: false }
-    );
-  });
-
-  it('reloads the page when the visitor clicks the toast', async () => {
-    setup().watch();
-    versionUpdates.next(VERSION_READY);
-    await flush();
-
-    toastTaps.next();
-
-    expect(reload).toHaveBeenCalled();
+  it('lets the visitor defer and reopen the same update', async () => {
+    const { app, versionUpdates, checkForUpdate, reload } = setup();
+    expect(app.version).toBe('1.2.3');
+    versionUpdates.next({ type: 'VERSION_DETECTED', version });
+    expect(app.prompt()).toBe(false);
+    versionUpdates.next(ready);
+    expect(app.prompt()).toBe(true);
+    app.later();
+    window.dispatchEvent(new Event('online'));
+    expect(app.prompt()).toBe(false);
+    await app.check();
+    expect(app.prompt()).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    expect(checkForUpdate).not.toHaveBeenCalled();
   });
 
   it('waits for the write and stays open when it fails', async () => {
-    const save = jest
-      .fn()
-      .mockRejectedValueOnce(new Error('quota'))
-      .mockResolvedValue(undefined);
-    TestBed.configureTestingModule({
-      providers: [{ provide: SAVE_BEFORE_RELOAD, useValue: save }],
-    });
-    setup().watch();
-    versionUpdates.next(VERSION_READY);
-    await flush();
-    toastTaps.next();
-    await flush();
+    const { app, save, reload, versionUpdates } = setup();
+    save.mockRejectedValueOnce(new Error('quota'));
+    versionUpdates.next(ready);
+    await app.update();
     expect(reload).not.toHaveBeenCalled();
-    toastTaps.next();
+    const updating = app.update();
     expect(reload).not.toHaveBeenCalled();
-    await flush();
+    await updating;
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores a version the worker is still downloading', async () => {
-    setup().watch();
-
-    versionUpdates.next({ type: 'VERSION_DETECTED', version: VERSION });
-    await flush();
-
-    expect(toastrService.info).not.toHaveBeenCalled();
+  it('offers recovery after the worker loses cached files', () => {
+    const { app, unrecoverable } = setup();
+    unrecoverable.next();
+    expect(app.broken()).toBe(true);
+    expect(app.prompt()).toBe(true);
+    expect(app.readiness()).toBe('UNAVAILABLE');
   });
 
-  it('does nothing without a worker', async () => {
-    setup(false).watch();
+  it('checks on reconnect and avoids overlapping requests', async () => {
+    const { app, checkForUpdate } = setup();
+    window.dispatchEvent(new Event('online'));
+    await app.check();
+    expect(checkForUpdate).toHaveBeenCalledTimes(1);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(app.result()).toBe('CHECK_FAILED');
+  });
 
-    versionUpdates.next(VERSION_READY);
-    await flush();
+  it('only reports current after confirmation by the worker', async () => {
+    const { app, versionUpdates, checkForUpdate } = setup();
+    checkForUpdate.mockRejectedValueOnce(new Error('offline'));
+    await app.check();
+    expect(app.result()).toBe('CHECK_FAILED');
+    const check = app.check();
+    versionUpdates.next({ type: 'NO_NEW_VERSION_DETECTED', version });
+    await check;
+    expect(app.result()).toBe('CURRENT');
+  });
 
-    expect(toastrService.info).not.toHaveBeenCalled();
+  it('ignores requests and events without a worker', async () => {
+    const { app, versionUpdates, checkForUpdate } = setup(false);
+    versionUpdates.next(ready);
+    await app.check();
+    expect(app.prompt()).toBe(false);
+    expect(checkForUpdate).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import type { SaveStatus } from '../../app-update/save-status';
 import { InjectionToken } from '@angular/core';
 import localforage from 'localforage';
 import * as Y from 'yjs';
@@ -66,12 +67,13 @@ export const DOC_WRITE_DEBOUNCE_MS = 1000;
 export async function chooseDocPersistence(
   loadYIndexeddb: YIndexeddbLoader,
   docs: LocalForage,
-  onWriteError: (error: unknown) => void
+  onWriteError: (error: unknown) => void,
+  status?: SaveStatus
 ): Promise<DocPersistence> {
   await docs.ready();
   return docs.driver() === localforage.INDEXEDDB
-    ? indexeddbPersistence(await loadYIndexeddb(), onWriteError)
-    : new MergedUpdatePersistence(docs, onWriteError);
+    ? indexeddbPersistence(await loadYIndexeddb(), onWriteError, status)
+    : new MergedUpdatePersistence(docs, onWriteError, status);
 }
 
 /**
@@ -82,7 +84,8 @@ export async function chooseDocPersistence(
 class MergedUpdatePersistence implements DocPersistence {
   constructor(
     private readonly docs: LocalForage,
-    private readonly onWriteError: (error: unknown) => void
+    private readonly onWriteError: (error: unknown) => void,
+    private readonly status?: SaveStatus
   ) {}
 
   async attach(mapId: string, doc: Y.Doc): Promise<StoredDoc> {
@@ -93,7 +96,8 @@ class MergedUpdatePersistence implements DocPersistence {
       doc,
       update => this.store(mapId, update),
       this.onWriteError,
-      initial
+      initial,
+      this.status
     );
   }
 
@@ -130,6 +134,7 @@ class AttachedDoc implements StoredDoc {
     private readonly write: (update: Uint8Array) => Promise<void>,
     private readonly report: (error: unknown) => void,
     initial: Uint8Array | null,
+    private readonly status?: SaveStatus,
     private readonly database?: IDBDatabase
   ) {
     doc.on('update', this.schedule);
@@ -143,6 +148,7 @@ class AttachedDoc implements StoredDoc {
 
   private readonly schedule = (update: Uint8Array): void => {
     window.addEventListener('beforeunload', this.warnBeforeUnload);
+    this.status?.set(this, 'SAVING');
     this.pending.push(update);
     if (this.timer !== null) clearTimeout(this.timer);
     if (this.database) this.start();
@@ -164,6 +170,7 @@ class AttachedDoc implements StoredDoc {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     if (!this.writing && this.pending.length) {
+      this.status?.set(this, 'SAVING');
       this.writing = this.drain();
     }
     return this.writing ?? Promise.resolve();
@@ -178,13 +185,16 @@ class AttachedDoc implements StoredDoc {
           await this.write(batch);
         } catch (error) {
           this.pending.unshift(batch);
+          this.status?.set(this, 'UNSAVED');
           this.report(error);
           throw error;
         }
       }
     } finally {
-      if (!this.pending.length)
+      if (!this.pending.length) {
+        this.status?.set(this, 'SAVED');
         window.removeEventListener('beforeunload', this.warnBeforeUnload);
+      }
       this.writing = null;
     }
   }
@@ -197,7 +207,8 @@ class AttachedDoc implements StoredDoc {
  */
 function indexeddbPersistence(
   yIndexeddb: YIndexeddb,
-  onWriteError: (error: unknown) => void
+  onWriteError: (error: unknown) => void,
+  status?: SaveStatus
 ): DocPersistence {
   return {
     attach: async (mapId, doc) => {
@@ -214,6 +225,7 @@ function indexeddbPersistence(
             appendUpdate(database, update, yIndexeddb.PREFERRED_TRIM_SIZE),
           onWriteError,
           initial,
+          status,
           database
         );
       } catch (error) {

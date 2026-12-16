@@ -235,8 +235,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "The file is exceeding 1 MB in file size and could cause problems during import. Please reduce the file size e.g. by removing images."
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "Une nouvelle version de TeamMapper est prête. Cliquez ici pour recharger.",
-    "APP_UPDATE_BROKEN": "TeamMapper doit être rechargé pour continuer à fonctionner. Cliquez ici pour recharger.",
+    "APP_UPDATE_READY": "Une nouvelle version de TeamMapper est prête.",
+    "APP_UPDATE_BROKEN": "TeamMapper doit être rechargé pour continuer à fonctionner.",
     "SUCCESSFULLY_DUPLICATED": "Mindmap dupliquée avec succès !",
     "URL_COPIED": "URL copié avec succès",
     "NODE_COPIED": "Nœud copié avec succès !",
@@ -327,6 +327,19 @@
     "FONT_INCREMENT": "Font size step"
   },
   "OFFLINE_MODE": {
+    "SAVING": "Enregistrement…",
+    "UNSAVED": "Non enregistré",
+    "SAVED": "Enregistré",
+    "PREPARING": "Préparation du mode hors ligne…",
+    "READY": "Disponible hors ligne",
+    "UNAVAILABLE": "Mode hors ligne indisponible",
+    "CHECK": "Rechercher des mises à jour",
+    "CHECKING": "Recherche…",
+    "CURRENT": "À jour",
+    "CHECK_FAILED": "Échec de la vérification. Réessayez.",
+    "UPDATE": "Mettre à jour",
+    "LATER": "Plus tard",
+    "RELOAD": "Recharger",
     "LABEL": "Mode hors ligne",
     "DESCRIPTION": "Vos cartes mentales restent dans ce navigateur. Personne d'autre ne peut les ouvrir ni les modifier, et les modifications ne sont pas synchronisées avec d'autres personnes ou appareils."
   },

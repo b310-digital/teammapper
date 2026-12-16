@@ -114,7 +114,7 @@ async function databaseNames(): Promise<(string | undefined)[]> {
 
 describe('LocalMapStore', () => {
   let store: LocalMapStore;
-  let toastr: { error: jest.Mock };
+  let toastr: { error: jest.Mock; clear: jest.Mock };
   // Resolves once the store shows its first error toast.
   let toastShown: Promise<void>;
   let persist: jest.Mock;
@@ -123,7 +123,7 @@ describe('LocalMapStore', () => {
 
   beforeEach(async () => {
     await Promise.all([records.clear(), images.clear(), meta.clear()]);
-    toastr = { error: jest.fn() };
+    toastr = { error: jest.fn(), clear: jest.fn() };
     toastShown = new Promise(resolve =>
       toastr.error.mockImplementation(() => {
         resolve();
@@ -1236,6 +1236,8 @@ describe('LocalMapStore', () => {
     doc.getMap('mapOptions').set('fontMaxSize', 42);
     await stored.close();
     expect(canLeave()).toBe(true);
+    TestBed.tick();
+    expect(toastr.clear).toHaveBeenCalledWith(1);
     const read = await store.getMap(map.uuid, modificationSecret);
     expect(read?.data[0].name).toBe('Renamed');
     expect(read?.options.fontMaxSize).toBe(42);

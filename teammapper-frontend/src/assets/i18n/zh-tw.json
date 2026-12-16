@@ -235,8 +235,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "The file is exceeding 1 MB in file size and could cause problems during import. Please reduce the file size e.g. by removing images."
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "TeamMapper 新版本已就緒。點擊此處重新載入。",
-    "APP_UPDATE_BROKEN": "TeamMapper 需要重新載入才能繼續使用。點擊此處重新載入。",
+    "APP_UPDATE_READY": "TeamMapper 新版本已就緒。",
+    "APP_UPDATE_BROKEN": "TeamMapper 需要重新載入才能繼續使用。",
     "SUCCESSFULLY_DUPLICATED": "Mindmap successfully duplicated!",
     "URL_COPIED": "URL successfully copied!",
     "NODE_COPIED": "Node successfully copied!",
@@ -327,6 +327,19 @@
     "FONT_INCREMENT": "Font size step"
   },
   "OFFLINE_MODE": {
+    "SAVING": "儲存中…",
+    "UNSAVED": "未儲存",
+    "SAVED": "已儲存",
+    "PREPARING": "正在準備離線存取…",
+    "READY": "可離線使用",
+    "UNAVAILABLE": "無法離線使用",
+    "CHECK": "檢查更新",
+    "CHECKING": "檢查中…",
+    "CURRENT": "已是最新版本",
+    "CHECK_FAILED": "檢查更新失敗，請重試。",
+    "UPDATE": "立即更新",
+    "LATER": "稍後",
+    "RELOAD": "重新載入",
     "LABEL": "離線模式",
     "DESCRIPTION": "您的心智圖只儲存在此瀏覽器中。其他人無法開啟或編輯它們，所做的變更也不會與其他人或裝置同步。"
   },

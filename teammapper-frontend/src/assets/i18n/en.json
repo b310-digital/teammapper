@@ -237,8 +237,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "The file is exceeding 1 MB in file size and could cause problems during import. Please reduce the file size e.g. by removing images."
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "A new version of TeamMapper is ready. Click here to reload.",
-    "APP_UPDATE_BROKEN": "TeamMapper needs a reload to keep working. Click here to reload.",
+    "APP_UPDATE_READY": "A new version of TeamMapper is ready.",
+    "APP_UPDATE_BROKEN": "TeamMapper needs a reload to keep working.",
     "SUCCESSFULLY_DUPLICATED": "Mindmap successfully duplicated!",
     "URL_COPIED": "URL successfully copied!",
     "NODE_COPIED": "Node successfully copied!",
@@ -327,6 +327,19 @@
     "LINKS": "Links"
   },
   "OFFLINE_MODE": {
+    "SAVING": "Saving…",
+    "UNSAVED": "Not saved",
+    "SAVED": "Saved",
+    "PREPARING": "Preparing offline access…",
+    "READY": "Ready offline",
+    "UNAVAILABLE": "Offline access unavailable",
+    "CHECK": "Check for updates",
+    "CHECKING": "Checking…",
+    "CURRENT": "Up to date",
+    "CHECK_FAILED": "Update check failed. Try again.",
+    "UPDATE": "Update now",
+    "LATER": "Later",
+    "RELOAD": "Reload",
     "LABEL": "Offline mode",
     "DESCRIPTION": "Your mind maps stay in this browser. Nobody else can open or edit them, and changes do not sync with peers or devices."
   },

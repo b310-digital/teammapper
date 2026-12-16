@@ -235,8 +235,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "The file is exceeding 1 MB in file size and could cause problems during import. Please reduce the file size e.g. by removing images."
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "Hay una nueva versión de TeamMapper lista. Haz clic aquí para recargar.",
-    "APP_UPDATE_BROKEN": "TeamMapper necesita recargarse para seguir funcionando. Haz clic aquí para recargar.",
+    "APP_UPDATE_READY": "Hay una nueva versión de TeamMapper lista.",
+    "APP_UPDATE_BROKEN": "TeamMapper necesita recargarse para seguir funcionando.",
     "SUCCESSFULLY_DUPLICATED": "¡Mapa mental duplicado con éxito!",
     "URL_COPIED": "URL copiada correctamente",
     "NODE_COPIED": "¡Nodo copiado con éxito!",
@@ -328,6 +328,19 @@
     "FONT_INCREMENT": "Font size step"
   },
   "OFFLINE_MODE": {
+    "SAVING": "Guardando…",
+    "UNSAVED": "Sin guardar",
+    "SAVED": "Guardado",
+    "PREPARING": "Preparando el acceso sin conexión…",
+    "READY": "Disponible sin conexión",
+    "UNAVAILABLE": "Acceso sin conexión no disponible",
+    "CHECK": "Buscar actualizaciones",
+    "CHECKING": "Buscando…",
+    "CURRENT": "Al día",
+    "CHECK_FAILED": "No se pudo buscar actualizaciones. Inténtalo de nuevo.",
+    "UPDATE": "Actualizar ahora",
+    "LATER": "Más tarde",
+    "RELOAD": "Recargar",
     "LABEL": "Modo sin conexión",
     "DESCRIPTION": "Tus mapas mentales se quedan en este navegador. Nadie más puede abrirlos ni editarlos, y los cambios no se sincronizan con otras personas ni dispositivos."
   },

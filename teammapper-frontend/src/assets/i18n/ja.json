@@ -237,8 +237,8 @@
     "JSON_FILE_SIZE_TOO_LARGE": "ファイルサイズが1MBを超えており、インポート時に問題が発生する可能性があります。画像を削除するなどしてファイルサイズを小さくしてください。"
   },
   "TOASTS": {
-    "APP_UPDATE_READY": "TeamMapper の新しいバージョンの準備ができました。ここをクリックして再読み込みしてください。",
-    "APP_UPDATE_BROKEN": "TeamMapper を引き続き使うには再読み込みが必要です。ここをクリックして再読み込みしてください。",
+    "APP_UPDATE_READY": "TeamMapper の新しいバージョンの準備ができました。",
+    "APP_UPDATE_BROKEN": "TeamMapper を引き続き使うには再読み込みが必要です。",
     "SUCCESSFULLY_DUPLICATED": "マインドマップを複製しました！",
     "URL_COPIED": "URLをコピーしました！",
     "NODE_COPIED": "ノードをコピーしました！",
@@ -327,6 +327,19 @@
     "LINKS": "リンク"
   },
   "OFFLINE_MODE": {
+    "SAVING": "保存中…",
+    "UNSAVED": "未保存",
+    "SAVED": "保存済み",
+    "PREPARING": "オフラインでの利用を準備中…",
+    "READY": "オフラインで利用可能",
+    "UNAVAILABLE": "オフラインで利用できません",
+    "CHECK": "更新を確認",
+    "CHECKING": "確認中…",
+    "CURRENT": "最新です",
+    "CHECK_FAILED": "更新の確認に失敗しました。再試行してください。",
+    "UPDATE": "今すぐ更新",
+    "LATER": "後で",
+    "RELOAD": "再読み込み",
     "LABEL": "オフラインモード",
     "DESCRIPTION": "マインドマップはこのブラウザ内にのみ保存されます。ほかの人は開くことも編集することもできず、変更はほかの人やデバイスとは同期されません。"
   },
