@@ -34,10 +34,11 @@ no server logic.
 - The site uses `<base href="./">`, so it works from the root of a domain and
   from a subpath such as `https://example.org/teammapper/`.
 
-The `website-offline` branch contains the IONOS Deploy Now workflows.
-Its `teammapper-build.yaml` runs `build:offline-site` and publishes
-`teammapper-frontend/dist-offline/browser`. Keep the deployment files on
-that branch when bringing in a reviewed release from `main`.
+Choose a static host, domain and deployment workflow that fit your setup.
+Hosting options include
+
+- IONOS static hosting
+- GitHub Pages
 
 Keep the origin (scheme, host and port) of the site fixed. The browser ties
 stored maps to the origin, so a new domain starts empty and leaves the maps
