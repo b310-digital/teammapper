@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { createMockUtilsService } from '../../../../../test/mocks/utils-service.mock';
 import { UtilsService } from '../../utils/utils.service';
 import { MAP_CONNECTION_FACTORY } from '../map-connection';
+import { MAP_BACKUPS } from '../map-backups';
 import { MAP_STORE } from '../map-store';
 import { OFFLINE_MODE, SETTINGS_URL } from '../map-backend-config';
 import { LocalMapConnection } from './local-map-connection';
@@ -44,5 +45,9 @@ describe('provideLocalMapBackend', () => {
     );
     expect(connect).toHaveBeenCalledWith('map-1', doc, 'secret');
     doc.destroy();
+  });
+
+  it('backs up and restores the maps in browser storage', () => {
+    expect(TestBed.inject(MAP_BACKUPS)).toBe(TestBed.inject(MAP_STORE));
   });
 });

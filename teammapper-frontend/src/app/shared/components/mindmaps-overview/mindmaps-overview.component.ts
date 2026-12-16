@@ -2,7 +2,12 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { CachedAdminMapEntry } from '@teammapper/shared';
 import { SettingsService } from 'src/app/core/services/settings/settings.service';
 import { MapSyncService } from 'src/app/core/services/map-sync/map-sync.service';
-import { MAP_STORE } from 'src/app/core/services/map-backend/map-store';
+import { MAP_BACKUPS } from 'src/app/core/services/map-backend/map-backups';
+import { UtilsService } from 'src/app/core/services/utils/utils.service';
+import {
+  MAP_STORE,
+  ReportedMapStoreError,
+} from 'src/app/core/services/map-backend/map-store';
 import { OFFLINE_MODE } from 'src/app/core/services/map-backend/map-backend-config';
 import { StorageService } from 'src/app/core/services/storage/storage.service';
 import { Router } from '@angular/router';
@@ -16,7 +21,7 @@ import {
 } from '@angular/material/card';
 import { MatList, MatListItem, MatListItemMeta } from '@angular/material/list';
 import { MatLine } from '@angular/material/core';
-import { MatIconButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { CommonModule, LocationStrategy } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -35,6 +40,7 @@ import { LocalizedDatePipe } from 'src/app/shared/pipes/localized-date.pipe';
     MatListItem,
     MatListItemMeta,
     MatLine,
+    MatButton,
     MatIconButton,
     MatIcon,
     LocalizedDatePipe,
@@ -52,6 +58,8 @@ export class MindmapsOverview implements OnInit {
   private router = inject(Router);
   private locationStrategy = inject(LocationStrategy);
 
+  public readonly backups = inject(MAP_BACKUPS, { optional: true });
+  public readonly backupBusy = signal(false);
   public offlineMode = inject(OFFLINE_MODE);
 
   public cachedAdminMapEntries = signal<CachedAdminMapEntry[]>([]);
@@ -79,6 +87,51 @@ export class MindmapsOverview implements OnInit {
 
   public getMapTitle(entry: CachedAdminMapEntry): string {
     return entry.cachedAdminMapValue.rootName || entry.id;
+  }
+
+  public async downloadBackup(entry?: CachedAdminMapEntry): Promise<void> {
+    if (!this.backups || this.backupBusy()) return;
+    this.backupBusy.set(true);
+    try {
+      const json = await this.backups.downloadBackup(entry?.id);
+      const filename = entry
+        ? `${this.getMapTitle(entry)
+            .replace(/[^\p{L}\p{N} -]/gu, '_')
+            .slice(0, 100)}.json`
+        : 'teammapper-backup.json';
+      const url = URL.createObjectURL(
+        new Blob([json], { type: 'application/json' })
+      );
+      try {
+        UtilsService.downloadFile(filename, url);
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      console.error('Failed to download the backup:', error);
+      this.toast('error', 'PAGES.SETTINGS.BACKUP_DOWNLOAD_FAILED');
+    } finally {
+      this.backupBusy.set(false);
+    }
+  }
+
+  public async restoreBackup(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!this.backups || !file || this.backupBusy()) return;
+    this.backupBusy.set(true);
+    try {
+      await this.backups.restoreBackup(await file.text());
+      this.ownedEntries.set(await this.mapStore.listMaps());
+      this.toast('success', 'PAGES.SETTINGS.BACKUP_RESTORED');
+    } catch (error) {
+      if (!(error instanceof ReportedMapStoreError)) {
+        console.error('Failed to restore the backup:', error);
+        this.toast('error', 'PAGES.SETTINGS.BACKUP_RESTORE_FAILED');
+      }
+    } finally {
+      this.backupBusy.set(false);
+    }
   }
 
   // Deletes a listed map with the admin id stored for it, which also works
