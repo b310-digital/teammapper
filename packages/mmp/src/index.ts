@@ -8,6 +8,7 @@ export type {
   MmpEventPayloadMap,
   MmpEventType,
 } from './map/handlers/events.js';
+export { computeMapLayout } from './map/handlers/layout.js';
 export type { NodeColors } from './map/data/node-record.js';
 export type {
   MapData,

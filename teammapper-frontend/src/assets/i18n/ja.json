@@ -284,11 +284,9 @@
       "DELETE_MAP_ERROR": "マインドマップを削除できませんでした。",
       "BROWSER_STORAGE_FAILED": "このブラウザのストレージにマインドマップを保存できませんでした。",
       "BROWSER_STORAGE_NEWER_FORMAT": "このブラウザのマインドマップは新しいバージョンの TeamMapper で保存されたため、開くことができません。",
-      "BROWSER_STORAGE_UPDATED": "新しいバージョンの TeamMapper がこのブラウザのマインドマップを更新しました。このタブでは変更が保存されなくなります。編集を続けるにはページを再読み込みしてください。",
       "BROWSER_STORAGE_RETRY": "変更を保存できませんでした。このタブを開いたまま、クリックして再試行するか、マップを JSON 形式でエクスポートしてください。",
-      "BROWSER_STORAGE_BLOCKED": "別の TeamMapper タブが更新を妨げています。そのタブで変更を保存またはエクスポートしてから閉じ、このページを再読み込みしてください。",
-      "BROWSER_STORAGE_LOCKS_REQUIRED": "このブラウザーではマップを安全に更新できません。HTTPS で Web Locks 対応ブラウザーを使用してください。切り替える前に旧バージョンでマップをエクスポートしてください。",
-      "BROWSER_STORAGE_UPDATE_FAILED": "マインドマップを現在のバージョンの TeamMapper に更新できませんでした。マインドマップは変更されていません。"
+      "BROWSER_STORAGE_READ_FAILED": "ブラウザーのストレージからマインドマップを読み込めませんでした。",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "編集には Web Locks が必要です。対応ブラウザーで HTTPS または localhost を使って TeamMapper を開いてください。"
     },
     "DELETE_MAP_SUCCESS": "マインドマップを削除しました！",
     "AI_MERMAID_GENERATED_SUCCESS": "Mermaidを生成しました！",

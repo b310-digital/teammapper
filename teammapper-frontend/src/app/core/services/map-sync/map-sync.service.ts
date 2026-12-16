@@ -116,6 +116,12 @@ export class MapSyncService implements OnDestroy {
 
     this.mmpService.registerImageHandlers({
       resolveUrl: reference => this.imageUrl(reference),
+      readImage: reference => {
+        const mapId = this.attachedMapId();
+        return mapId
+          ? (this.mapStore.readImage?.(mapId, reference) ?? null)
+          : null;
+      },
       upload: image => this.uploadImage(image),
     });
   }

@@ -1,162 +1,157 @@
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
-import { CLOSE_STORAGE_OUTDATED, MapConnection } from '../map-connection';
-import { DocPersistence, StoredDoc } from './doc-persistence';
+import { SaveStatus } from '../../app-update/save-status';
+import { MapConnection } from '../map-connection';
+import {
+  loadMapFile,
+  mapFileFromDoc,
+  OfflineMapFile,
+} from './offline-map-file';
 
-/**
- * Calls the listener once a later build changed the format of the stored
- * maps, and lets the later build wait until the promise the listener returns
- * settles. The returned function stops the watch.
- */
-export type FormatWatch = (
-  onOutdated: () => Promise<void>,
-  flush: () => Promise<void>
-) => () => void;
+type MapChanges = Omit<OfflineMapFile, 'metadata'>;
+interface SavedMap {
+  file: OfflineMapFile;
+  mayEdit: boolean;
+}
 
-/**
- * Keeps the Y.Doc of a map in the browser through a `DocPersistence`.
- * Opening the map merges every update stored for it, so the edits of two tabs
- * on the same map both appear after a reload. Nothing connects to a server:
- * the connection reports connected at once, and the awareness holds the
- * presence of this tab alone. The connection closes only when a later build
- * changed the format of the stored maps: it then stores nothing more, so this
- * tab cannot write the old format over maps the later build updated.
- */
 export class LocalMapConnection implements MapConnection {
-  public readonly awareness: Awareness;
-  // Resolves to null when opening failed, which leaves the map closed.
-  private readonly stored: Promise<StoredDoc | null>;
-  // The stored doc once it has attached, which `outdate` stops at once.
-  private attached: StoredDoc | null = null;
-  private readonly stopFormatWatch: () => void;
-  private readonly closedListeners: ((
-    code: number | null,
-    reason: string
-  ) => void)[] = [];
+  readonly awareness: Awareness;
+  private readonly cancelLock = new AbortController();
+  private readonly opened: Promise<boolean>;
+  private releaseLock: (() => void) | null = null;
+  private writable = false;
+  private writableListener: ((writable: boolean) => void) | null = null;
   private destroyed = false;
-  private outdated = false;
-  // Settles once `destroy` wrote the pending state, null before `destroy`.
-  private closing: Promise<void> | null = null;
+  private pending: MapChanges | null = null;
+  private saving: Promise<void> | null = null;
 
-  /**
-   * @param release runs on destroy, once the map closes
-   * @param watchFormat reports a later build that changed the stored maps
-   */
   constructor(
     mapId: string,
-    doc: Y.Doc,
-    docPersistence: () => Promise<DocPersistence>,
-    private readonly release: () => void = () => undefined,
-    watchFormat: FormatWatch = () => () => undefined
+    private readonly doc: Y.Doc,
+    private readonly read: () => Promise<SavedMap | null>,
+    private readonly save: (changes: MapChanges) => Promise<void>,
+    private readonly trackWriter: () => () => void,
+    private readonly reportError: (error: unknown) => void,
+    private readonly saveStatus: SaveStatus
   ) {
     this.awareness = new Awareness(doc);
-    const opened = this.open(docPersistence, mapId, doc);
-    this.stored = opened.catch((error: unknown) => {
-      console.error('Failed to open the stored map:', error);
-      return null;
+    this.opened = this.open(mapId).catch((error: unknown) => {
+      this.reportError(error);
+      return false;
     });
-    window.addEventListener('pagehide', this.flush);
+    window.addEventListener('pagehide', this.flushInBackground);
     document.addEventListener('visibilitychange', this.flushWhenHidden);
-    // Opening checks the flag only after the persistence loaded, so a watch
-    // that reports at once still keeps the doc from attaching.
-    this.stopFormatWatch = watchFormat(
-      () => this.outdate(),
-      () => this.save()
-    );
   }
 
-  /** Calls the listener once the stored updates are in the doc. */
   onSynced(listener: () => void): void {
-    void this.stored.then(stored => {
-      if (stored && !this.destroyed) listener();
+    void this.opened.then(opened => {
+      if (opened && !this.destroyed) listener();
     });
   }
 
-  onStatus(listener: (status: 'connected' | 'disconnected') => void): void {
+  onStatus(listener: (status: 'connected') => void): void {
     listener('connected');
   }
 
-  /**
-   * Calls the listener with `CLOSE_STORAGE_OUTDATED` once a later build
-   * changed the stored maps, at once when that already happened.
-   */
-  onClosed(listener: (code: number | null, reason: string) => void): void {
-    if (this.outdated) listener(CLOSE_STORAGE_OUTDATED, '');
-    else this.closedListeners.push(listener);
+  onClosed(): void {
+    // The local connection has no server that can close it.
   }
 
-  /**
-   * Stops storing the doc and keeps what was stored. Resolves once the
-   * pending state is written, which callers through `MapConnection` need not
-   * wait for.
-   */
-  destroy(): Promise<void> {
+  get canEdit(): boolean {
+    return this.writable && !this.destroyed;
+  }
+
+  onWritable(listener: (writable: boolean) => void): void {
+    this.writableListener = listener;
+    listener(this.writable);
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
     this.destroyed = true;
-    window.removeEventListener('pagehide', this.flush);
+    this.cancelLock.abort();
+    this.doc.off('update', this.onUpdate);
+    window.removeEventListener('pagehide', this.flushInBackground);
     document.removeEventListener('visibilitychange', this.flushWhenHidden);
     this.awareness.destroy();
-    this.release();
-    // MapConnection callers need not await destroy. Keep failed closes
-    // registered so a retry or update can still flush their buffered edits.
-    const closed = this.save();
-    void closed.catch(() => undefined);
-    return closed;
+    this.flushInBackground();
   }
 
-  private async save(): Promise<void> {
-    if (this.closing) return this.closing;
-    const stored = this.attached ?? (await this.stored);
-    if (!this.destroyed && !this.outdated) return stored?.flush();
-    this.closing = (stored?.close() ?? Promise.resolve()).then(
-      () => this.stopFormatWatch(),
-      (error: unknown) => {
-        this.closing = null;
+  /** Includes writes still pending after the editor navigates away. */
+  flush(): Promise<void> {
+    this.saving ??= this.savePending().finally(() => {
+      this.saving = null;
+      if (this.destroyed && !this.pending) this.releaseLock?.();
+    });
+    return this.saving.then(() => (this.pending ? this.flush() : undefined));
+  }
+
+  private async open(mapId: string): Promise<boolean> {
+    const saved = await this.read();
+    if (!saved || this.destroyed) return false;
+    loadMapFile(this.doc, saved.file);
+    if (saved.mayEdit && navigator.locks) {
+      // A busy editor does not block the viewer from opening. Web Locks
+      // queues this request until the editor has committed its last edit.
+      void navigator.locks
+        .request(
+          `teammapper-offline-edit-${mapId}`,
+          { signal: this.cancelLock.signal },
+          () => this.edit(saved.file)
+        )
+        .catch((error: unknown) => {
+          if (!this.destroyed) this.reportError(error);
+        });
+    }
+    return true;
+  }
+
+  private async edit(initial: OfflineMapFile): Promise<void> {
+    const latest = await this.read();
+    if (this.destroyed || !latest?.mayEdit) return;
+    if (JSON.stringify(latest.file) !== JSON.stringify(initial)) {
+      loadMapFile(this.doc, latest.file);
+    }
+    const held = new Promise<void>(resolve => (this.releaseLock = resolve));
+    const untrack = this.trackWriter();
+    try {
+      this.doc.on('update', this.onUpdate);
+      this.writable = true;
+      this.writableListener?.(true);
+      await held;
+    } finally {
+      this.releaseLock = null;
+      untrack();
+    }
+  }
+
+  private readonly onUpdate = () => {
+    this.pending = mapFileFromDoc(this.doc);
+    this.saveStatus.set(this, 'SAVING');
+    this.flushInBackground();
+  };
+
+  private async savePending(): Promise<void> {
+    while (this.pending) {
+      const changes = this.pending;
+      this.pending = null;
+      try {
+        this.saveStatus.set(this, 'SAVING');
+        await this.save(changes);
+      } catch (error) {
+        this.pending ??= changes;
+        this.saveStatus.set(this, 'UNSAVED');
         throw error;
       }
-    );
-    return this.closing;
+    }
+    this.saveStatus.set(this, 'SAVED');
   }
 
-  /**
-   * Writes the pending state at once, so a closing tab keeps the edits of
-   * the last write debounce.
-   */
-  private readonly flush = (): void => {
-    // A later build may be migrating the map, and the doc stores nothing.
-    if (this.outdated) return;
-    this.stored
-      .then(stored => stored?.flush())
-      .catch((error: unknown) => {
-        console.error('Failed to write the map:', error);
-      });
+  private readonly flushInBackground = () => {
+    void this.flush().catch(() => undefined);
   };
 
-  // A tab turns hidden before it closes, and on mobile often closes unseen.
-  private readonly flushWhenHidden = (): void => {
-    if (document.visibilityState === 'hidden') this.flush();
+  private readonly flushWhenHidden = () => {
+    if (document.visibilityState === 'hidden') this.flushInBackground();
   };
-
-  /** Null when the connection was destroyed before the persistence loaded. */
-  private async open(
-    docPersistence: () => Promise<DocPersistence>,
-    mapId: string,
-    doc: Y.Doc
-  ): Promise<StoredDoc | null> {
-    const persistence = await docPersistence();
-    if (this.destroyed || this.outdated) return null;
-    this.attached = await persistence.attach(mapId, doc);
-    return this.attached;
-  }
-
-  /** Detach synchronously, then commit the last edits under the writer lock. */
-  private outdate(): Promise<void> {
-    const notify = !this.outdated && !this.destroyed;
-    this.outdated = true;
-    const saved = this.save();
-    if (notify)
-      this.closedListeners.forEach(listener =>
-        listener(CLOSE_STORAGE_OUTDATED, '')
-      );
-    return saved;
-  }
 }

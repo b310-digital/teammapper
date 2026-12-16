@@ -282,11 +282,9 @@
       "DELETE_MAP_ERROR": "无法删除思维导图。",
       "BROWSER_STORAGE_FAILED": "无法将思维导图保存到此浏览器的存储中。",
       "BROWSER_STORAGE_NEWER_FORMAT": "此浏览器中的思维导图由较新版本的 TeamMapper 保存，无法打开。",
-      "BROWSER_STORAGE_UPDATED": "较新版本的 TeamMapper 已更新此浏览器中的思维导图。此标签页不再保存更改。请重新加载页面以继续编辑。",
       "BROWSER_STORAGE_RETRY": "无法保存更改。请保持此标签页打开，点击重试或将思维导图导出为 JSON。",
-      "BROWSER_STORAGE_BLOCKED": "另一个 TeamMapper 标签页阻止了更新。请在该标签页中保存或导出更改，关闭它，然后重新加载此页。",
-      "BROWSER_STORAGE_LOCKS_REQUIRED": "此浏览器无法安全更新思维导图。请在 HTTPS 下使用支持 Web Locks 的浏览器。切换前，请从旧版本导出思维导图。",
-      "BROWSER_STORAGE_UPDATE_FAILED": "无法将思维导图更新到当前版本的 TeamMapper，思维导图保持不变。"
+      "BROWSER_STORAGE_READ_FAILED": "无法从此浏览器的存储中读取思维导图。",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "编辑需要 Web Locks。请在支持的浏览器中通过 HTTPS 或 localhost 打开 TeamMapper。"
     },
     "DELETE_MAP_SUCCESS": "思维导图已成功删除！",
     "AI_MERMAID_GENERATED_SUCCESS": "Mermaid生成成功！",

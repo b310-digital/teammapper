@@ -18,14 +18,10 @@ export interface MapConnection {
    * reason, empty when none is known.
    */
   onClosed(listener: (code: number | null, reason: string) => void): void;
+  /** Offline connections grant edit access after acquiring the map lock. */
+  onWritable?(listener: (writable: boolean) => void): void;
   destroy(): void;
 }
-
-/**
- * The close code of a connection in the offline build once a later build
- * changed the format of the stored maps. The connection stores nothing more.
- */
-export const CLOSE_STORAGE_OUTDATED = 4100;
 
 /** Opens the connection that keeps `doc` in sync with the map `mapId`. */
 export type MapConnectionFactory = (

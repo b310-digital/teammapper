@@ -13,37 +13,16 @@ import {
   AppUpdateService,
   SAVE_BEFORE_RELOAD,
 } from '../../app-update/app-update.service';
-import { LocalMapConnection } from './local-map-connection';
 import { LocalMapStore } from './local-map-store';
-import { Y_INDEXEDDB_LOADER, YIndexeddbLoader } from './doc-persistence';
 
-/**
- * Opens connections that keep the doc where the store keeps it. The store
- * watches the open map until its connection closes, to keep the map's record
- * current, and tells the connection when a later build updated the stored
- * maps.
- */
 const connectLocally =
   (store: LocalMapStore): MapConnectionFactory =>
-  (mapId, doc) =>
-    new LocalMapConnection(
-      mapId,
-      doc,
-      () => store.docPersistence(),
-      store.watchMap(mapId, doc),
-      (listener, flush) => store.onOutdated(listener, flush)
-    );
+  (mapId, doc, secret) =>
+    store.connect(mapId, doc, secret);
 
-/**
- * Keeps maps in the browser and reads the bundled default settings.
- *
- * @param loadYIndexeddb loads y-indexeddb on first use
- */
-export function provideLocalMapBackend(
-  loadYIndexeddb: YIndexeddbLoader
-): EnvironmentProviders {
+/** Keeps maps in the browser and reads the bundled default settings. */
+export function provideLocalMapBackend(): EnvironmentProviders {
   return makeEnvironmentProviders([
-    { provide: Y_INDEXEDDB_LOADER, useValue: loadYIndexeddb },
     LocalMapStore,
     AppUpdateService,
     { provide: OFFLINE_UPDATES, useExisting: AppUpdateService },

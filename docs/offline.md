@@ -68,78 +68,37 @@ run the production service worker tests to verify its cache names and layout.
 
 ## Where the data lives
 
-By default the browser stores maps in IndexedDB under the origin of the site:
+The offline build stores each map as a versioned JSON map file in the
+`teammapper-offline-json` IndexedDB database. The file stores image references,
+arrows, map settings, creation date and last modification date. Image bytes
+live in a separate store. A single transaction commits the map and any
+changes to its images. Where IndexedDB is unavailable, the browser can use
+localStorage with image data saved under separate keys.
 
-- Map records and node images live in the database `teammapper-offline`.
-- The content of each map lives in its own database, `teammapper-map-<uuid>`.
-
-When IndexedDB is unavailable, the app falls back to localStorage. It uses
-Web Locks to save edits from different tabs in turn. If the browser provides
-neither IndexedDB nor Web Locks, edit each map in one tab at a time.
+Editing uses Web Locks, which requires HTTPS or localhost. Each map has
+one editable tab. Additional tabs show the last saved copy read-only. When
+the editor leaves the map, the next waiting tab reloads the committed copy
+before it enables editing.
 
 Another domain, another browser, another device or a private window sees none
 of these maps. Clearing the browser data for the site deletes them.
 
-The build limits an image to 150,000 bytes and the images of one map to
-2,000,000 bytes.
+Image uploads are limited to 150,000 bytes per image and 2,000,000 bytes per map.
 
-## Change how maps are stored
+### Maps from earlier offline builds
 
-Each map stores the format number of the build that saved it. To change how
-maps are stored, add a data migration to
-`teammapper-frontend/src/app/core/services/map-backend/local/migrations/`:
+The JSON map list only shows maps saved in the JSON format. Earlier offline
+builds stored Yjs updates and map records in separate browser storage.
+To bring those maps into this build, open the previous build on the same
+origin and export each map as JSON. In the new build, create an offline map
+and import the JSON file from the editor.
 
-1. Write it in its own file, such as `0002-<what-it-changes>.ts`.
-2. Append it to `DATA_MIGRATIONS` in `data-migrations.ts`. One plus the length
-   of that list sets the format number of the build.
-3. Never edit or remove a released migration.
-4. Write the migration so that a second run on the same map changes nothing.
+### Recover from a failed save
 
-Only storage changes need a format increase. The frontend CI tests require
-consecutive migration numbers starting at 2. They open unstamped and format 1
-maps from `src/test/offline-map-fixtures.ts` twice with the current migration
-list. Add a fixture for each new layout without rewriting earlier examples.
-Keep the JSON import and export version separate from the browser format.
-
-A build migrates a map when it opens the map. First it asks open tabs of
-older builds to stop saving, and waits up to ten seconds for them. Tabs reach
-each other through the lock `teammapper-offline-writers-<format number>` and
-the channel `teammapper-offline-format`. Never rename either: released builds
-use them.
-
-An older tab stops editing and commits its pending changes before releasing
-its lock. A failed save keeps the lock until a retry succeeds or the tab
-closes. A browser without Web Locks cannot safely raise the format of existing
-maps. Use HTTPS from the first deployment.
-
-## Recover from a failed update
-
-- **Save failed.** Keep the tab open. Export the map as JSON before closing
-  it. Free space without clearing this site's data and click the save warning
-  to retry. The next edit also retries pending changes. Unsaved changes live
-  only in that tab.
-- **Another tab blocked the update.** Visit each older tab, resolve any save
-  warning and close it. Reload the new tab and open the map again.
-- **Migration failed.** The app checks the main root, parent links and arrow
-  endpoints on a working copy. A failed check or aborted transaction leaves
-  the stored map unchanged. Reopen it after installing a corrected release.
-
-## Roll back a deployment
-
-Keep the previous production artifact. If the storage format is unchanged,
-redeploy it on the same origin. After a format increase, ship a corrective
-build that retains the highest released format and its migrations. Revert
-the affected application changes and add a forward repair step for maps
-already converted. Test both an untouched map and an upgraded map. Never
-lower the stored format marker or clear browser data. The marker can advance
-before any individual map migrates, so an older build can refuse access
-even after a timeout.
-
-## Back up
-
-Export a map as JSON from the export dialog and keep the file. Import the file
-on the start page to restore the map in the same or another browser. The
-notice on the map list reminds visitors of this.
+Keep the editor tab open. The browser keeps the last committed copy. Free
+space without clearing this site's data and click the save warning to retry.
+The next edit also retries the pending changes. To save unsaved changes in a
+separate file, export the open map as JSON.
 
 ## Switched off
 
@@ -158,8 +117,3 @@ The app shows an "Offline mode" badge in two places:
   peers.
 - On the map screen, after the client list. The badge's tooltip shows the
   same statement.
-
-## Known limit
-
-Two tabs on the same map do not sync. A tab shows the edits of the other tab
-after a reload.

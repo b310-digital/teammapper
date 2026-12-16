@@ -381,9 +381,11 @@ export class MmpService implements OnDestroy {
   private async fetchImageAsDataUrl(
     reference: ImageReference
   ): Promise<string> {
-    const url = this.imageHandlers?.resolveUrl(reference);
-    if (!url) return '';
     try {
+      const image = this.imageHandlers?.readImage?.(reference);
+      if (image) return await blobToDataUrl(image);
+      const url = this.imageHandlers?.resolveUrl(reference);
+      if (!url) return '';
       const response = await fetch(url);
       if (!response.ok) return '';
       return await blobToDataUrl(await response.blob());
