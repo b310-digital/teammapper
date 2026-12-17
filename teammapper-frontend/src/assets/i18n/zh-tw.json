@@ -282,11 +282,9 @@
       "DELETE_MAP_ERROR": "無法刪除心智圖。",
       "BROWSER_STORAGE_FAILED": "無法將心智圖儲存到此瀏覽器的儲存空間。",
       "BROWSER_STORAGE_NEWER_FORMAT": "此瀏覽器中的心智圖由較新版本的 TeamMapper 儲存，無法開啟。",
-      "BROWSER_STORAGE_UPDATED": "較新版本的 TeamMapper 已更新此瀏覽器中的心智圖。此分頁不再儲存變更。請重新載入頁面以繼續編輯。",
       "BROWSER_STORAGE_RETRY": "無法儲存變更。請保持此分頁開啟，點擊重試或將心智圖匯出為 JSON。",
-      "BROWSER_STORAGE_BLOCKED": "另一個 TeamMapper 分頁阻止了更新。請在該分頁儲存或匯出變更，關閉它，再重新載入此頁。",
-      "BROWSER_STORAGE_LOCKS_REQUIRED": "此瀏覽器無法安全更新心智圖。請在 HTTPS 下使用支援 Web Locks 的瀏覽器。切換前，請從舊版匯出心智圖。",
-      "BROWSER_STORAGE_UPDATE_FAILED": "無法將心智圖更新至目前版本的 TeamMapper，心智圖維持不變。"
+      "BROWSER_STORAGE_READ_FAILED": "無法從此瀏覽器的儲存空間讀取心智圖。",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "編輯需要 Web Locks。請在支援的瀏覽器中透過 HTTPS 或 localhost 開啟 TeamMapper。"
     },
     "DELETE_MAP_SUCCESS": "心智圖已成功刪除！",
     "AI_MERMAID_GENERATED_SUCCESS": "Mermaid生成成功！",

@@ -14,7 +14,7 @@ describe('provideLocalMapBackend', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
-        provideLocalMapBackend(() => import('y-indexeddb')),
+        provideLocalMapBackend(),
         { provide: ToastrService, useValue: { error: jest.fn() } },
         { provide: UtilsService, useValue: createMockUtilsService() },
       ],
@@ -35,15 +35,14 @@ describe('provideLocalMapBackend', () => {
 
   it('opens connections that keep the doc in browser storage', () => {
     const store = TestBed.inject(LocalMapStore);
-    const stopWatching = jest.fn();
-    const watch = jest.spyOn(store, 'watchMap').mockReturnValue(stopWatching);
     const doc = new Y.Doc();
+    const local = { destroy: jest.fn() } as unknown as LocalMapConnection;
+    const connect = jest.spyOn(store, 'connect').mockReturnValue(local);
 
-    const connection = TestBed.inject(MAP_CONNECTION_FACTORY)('map-1', doc, '');
-    connection.destroy();
-
-    expect(connection).toBeInstanceOf(LocalMapConnection);
-    expect(watch).toHaveBeenCalledWith('map-1', doc);
-    expect(stopWatching).toHaveBeenCalled();
+    expect(TestBed.inject(MAP_CONNECTION_FACTORY)('map-1', doc, 'secret')).toBe(
+      local
+    );
+    expect(connect).toHaveBeenCalledWith('map-1', doc, 'secret');
+    doc.destroy();
   });
 });

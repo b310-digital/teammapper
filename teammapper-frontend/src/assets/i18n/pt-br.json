@@ -282,11 +282,9 @@
       "DELETE_MAP_ERROR": "Não foi possível excluir o mapa.",
       "BROWSER_STORAGE_FAILED": "Não foi possível salvar o mapa mental no armazenamento deste navegador.",
       "BROWSER_STORAGE_NEWER_FORMAT": "Os mapas mentais deste navegador foram salvos por uma versão mais recente do TeamMapper e não podem ser abertos.",
-      "BROWSER_STORAGE_UPDATED": "Uma versão mais recente do TeamMapper atualizou os mapas mentais deste navegador. Esta aba não salva mais alterações. Recarregue a página para continuar editando.",
       "BROWSER_STORAGE_RETRY": "Não foi possível salvar as alterações. Mantenha esta aba aberta. Clique para tentar novamente ou exporte o mapa em JSON.",
-      "BROWSER_STORAGE_BLOCKED": "Outra aba do TeamMapper bloqueia a atualização. Salve ou exporte as alterações, feche a outra aba e recarregue esta página.",
-      "BROWSER_STORAGE_LOCKS_REQUIRED": "Este navegador não pode atualizar os mapas com segurança. Use um navegador com Web Locks em HTTPS. Antes de mudar, exporte seus mapas na versão anterior.",
-      "BROWSER_STORAGE_UPDATE_FAILED": "Não foi possível atualizar o mapa mental para a versão atual do TeamMapper. Ele permanece inalterado."
+      "BROWSER_STORAGE_READ_FAILED": "Não foi possível ler o mapa mental do armazenamento do navegador.",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "A edição exige Web Locks. Abra o TeamMapper por HTTPS ou localhost em um navegador compatível."
     },
     "DELETE_MAP_SUCCESS": "Mapa mental excluído com sucesso!",
     "AI_MERMAID_GENERATED_SUCCESS": "Mermaid gerado com sucesso!",

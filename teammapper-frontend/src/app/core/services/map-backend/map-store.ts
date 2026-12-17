@@ -29,6 +29,8 @@ export interface MapStore {
     modificationSecret: string
   ): Promise<ImageReference>;
   imageUrl(mapId: string, reference: ImageReference): string | null;
+  /** Reads an image held in browser storage for a portable export. */
+  readImage?(mapId: string, reference: ImageReference): Blob | null;
   /**
    * Makes `imageUrl` resolve the images of the map before it opens. Resolves
    * at once in the remote store.

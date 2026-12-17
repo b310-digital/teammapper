@@ -284,11 +284,9 @@
       "DELETE_MAP_ERROR": "The mind map could not be deleted.",
       "BROWSER_STORAGE_FAILED": "The mind map could not be saved in this browser's storage.",
       "BROWSER_STORAGE_NEWER_FORMAT": "The mind maps in this browser were saved by a newer version of TeamMapper and cannot be opened.",
-      "BROWSER_STORAGE_UPDATED": "A newer version of TeamMapper updated the mind maps in this browser. This tab saves no more changes. Reload the page to keep editing.",
       "BROWSER_STORAGE_RETRY": "Changes could not be saved. Keep this tab open. Click to retry or export the map as JSON.",
-      "BROWSER_STORAGE_BLOCKED": "Another TeamMapper tab is blocking the update. Save or export its changes, close it, then reload here.",
-      "BROWSER_STORAGE_LOCKS_REQUIRED": "This browser cannot safely update stored maps. Use a browser with Web Locks on HTTPS. Export your maps from the previous version before switching.",
-      "BROWSER_STORAGE_UPDATE_FAILED": "The mind map could not be updated to the current version of TeamMapper. It stays unchanged."
+      "BROWSER_STORAGE_READ_FAILED": "The mind map could not be read from this browser’s storage.",
+      "BROWSER_STORAGE_LOCKS_REQUIRED": "Editing requires Web Locks. Open TeamMapper on HTTPS or localhost in a supported browser."
     },
     "DELETE_MAP_SUCCESS": "Mindmap successfully deleted!",
     "AI_MERMAID_GENERATED_SUCCESS": "Mermaid successfully generated!",

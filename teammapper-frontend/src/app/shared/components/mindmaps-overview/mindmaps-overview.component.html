@@ -50,51 +50,53 @@
       </mat-card-content>
     </mat-card>
   }
-  <mat-card class="map-list-main">
-    <mat-card-header>
-      <mat-card-title>{{
-        'PAGES.SETTINGS.LAST_MAPS' | translate
-      }}</mat-card-title>
-    </mat-card-header>
-    <hr />
-    <mat-card-content>
-      <mat-list>
-        @for (
-          cachedMapEntry of cachedAdminMapEntries();
-          track cachedMapEntry.id
-        ) {
-          <mat-list-item>
-            <span matLine>
-              <a href="{{ getMapUrl(cachedMapEntry) }}">{{
-                getMapTitle(cachedMapEntry)
-              }}</a>
-            </span>
-            @if (cachedMapEntry.cachedAdminMapValue.createdAt) {
-              <span matLine class="map-created-at">
-                {{ 'PAGES.SETTINGS.CREATED_AT' | translate }}:
-                {{
-                  cachedMapEntry.cachedAdminMapValue.createdAt | localizedDate
-                }}
-              </span>
-            }
-            @if (cachedMapEntry.cachedAdminMapValue.adminId) {
-              <button
-                matListItemMeta
-                mat-icon-button
-                class="delete-map-button"
-                (click)="deleteMap(cachedMapEntry)"
-                [title]="'PAGES.SETTINGS.DELETE' | translate"
-                [attr.aria-label]="
-                  ('PAGES.SETTINGS.DELETE' | translate) +
-                  ': ' +
+  @if (!offlineMode) {
+    <mat-card class="map-list-main">
+      <mat-card-header>
+        <mat-card-title>{{
+          'PAGES.SETTINGS.LAST_MAPS' | translate
+        }}</mat-card-title>
+      </mat-card-header>
+      <hr />
+      <mat-card-content>
+        <mat-list>
+          @for (
+            cachedMapEntry of cachedAdminMapEntries();
+            track cachedMapEntry.id
+          ) {
+            <mat-list-item>
+              <span matLine>
+                <a href="{{ getMapUrl(cachedMapEntry) }}">{{
                   getMapTitle(cachedMapEntry)
-                ">
-                <mat-icon>delete</mat-icon>
-              </button>
-            }
-          </mat-list-item>
-        }
-      </mat-list>
-    </mat-card-content>
-  </mat-card>
+                }}</a>
+              </span>
+              @if (cachedMapEntry.cachedAdminMapValue.createdAt) {
+                <span matLine class="map-created-at">
+                  {{ 'PAGES.SETTINGS.CREATED_AT' | translate }}:
+                  {{
+                    cachedMapEntry.cachedAdminMapValue.createdAt | localizedDate
+                  }}
+                </span>
+              }
+              @if (cachedMapEntry.cachedAdminMapValue.adminId) {
+                <button
+                  matListItemMeta
+                  mat-icon-button
+                  class="delete-map-button"
+                  (click)="deleteMap(cachedMapEntry)"
+                  [title]="'PAGES.SETTINGS.DELETE' | translate"
+                  [attr.aria-label]="
+                    ('PAGES.SETTINGS.DELETE' | translate) +
+                    ': ' +
+                    getMapTitle(cachedMapEntry)
+                  ">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              }
+            </mat-list-item>
+          }
+        </mat-list>
+      </mat-card-content>
+    </mat-card>
+  }
 </div>

@@ -79,19 +79,23 @@ test('loads the site and creates a map without a network', async ({ page }) => {
 /** Fail only map updates, leaving the map list and worker cache available. */
 async function failWrites(page: Page, failure: 'abort' | 'quota') {
   await page.evaluate(kind => {
-    const add = IDBObjectStore.prototype.add;
-    IDBObjectStore.prototype.add = function (value, key) {
-      if (this.name !== 'updates') return add.call(this, value, key);
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (
+        this.name !== 'maps' ||
+        this.transaction.db.name !== 'teammapper-offline-json'
+      )
+        return put.call(this, value, key);
       if (kind === 'quota')
         throw new DOMException('Full', 'QuotaExceededError');
-      const request = add.call(this, value, key);
+      const request = put.call(this, value, key);
       this.transaction.abort();
       return request;
     };
     window.addEventListener(
       'restore-storage',
       () => {
-        IDBObjectStore.prototype.add = add;
+        IDBObjectStore.prototype.put = put;
       },
       { once: true }
     );
@@ -100,7 +104,7 @@ async function failWrites(page: Page, failure: 'abort' | 'quota') {
 
 for (const failure of ['abort', 'quota'] as const) {
   test(
-    'upgrades across two formats after a failed write: ' + failure,
+    'waits for the JSON map to save before updating the app: ' + failure,
     async ({ page, context }) => {
       test.setTimeout(120_000);
       await createMap(page);
@@ -109,13 +113,9 @@ for (const failure of ['abort', 'quota'] as const) {
         'Requires a secure origin'
       );
       await waitForCachedSite(page);
-      // Bring both tabs under the first worker before publishing the next build.
+      // Bring the tab under the first worker before publishing the next build.
       await page.reload();
       await expect(page.locator('#add-tree-button')).toBeEnabled();
-      const other = await context.newPage();
-      await other.goto(page.url());
-      await expect(other.locator('#add-tree-button')).toBeEnabled();
-      await addChild(other, 'Root node', 'Second tab');
       await context.addCookies([
         { name: 'upgrade-test', value: 'next', url: page.url() },
       ]);
@@ -138,27 +138,13 @@ for (const failure of ['abort', 'quota'] as const) {
       await expect(status).toContainText('Not saved');
       await update.click();
       await expect(page.getByText('Last edit', { exact: true })).toBeVisible();
-      // A second tab attempts the migration while this tab still cannot save.
-      await other.reload();
-      await expect(page.locator('#add-tree-button')).toBeDisabled();
-      await expect(
-        other.getByText('Another TeamMapper tab is blocking', { exact: false })
-      ).toBeVisible({ timeout: 20_000 });
       await page.evaluate(() =>
         window.dispatchEvent(new Event('restore-storage'))
       );
       await retry.click();
-      await expect(
-        page.getByText('This tab saves no more changes', { exact: false })
-      ).toBeVisible();
-      await other.goto(page.url());
-      await expect(
-        other.getByText('Root node v2 v3', { exact: true })
-      ).toBeVisible();
-      await expect(other.getByText('Last edit', { exact: true })).toBeVisible();
-      await expect(
-        other.getByText('Second tab', { exact: true })
-      ).toBeVisible();
+      await expect(retry).not.toBeVisible();
+      await Promise.all([page.waitForEvent('load'), update.click()]);
+      await expect(page.getByText('Last edit', { exact: true })).toBeVisible();
     }
   );
 }
@@ -183,8 +169,8 @@ test('offers a downloaded update on reconnect and reopens the saved map', async 
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   const update = page.getByRole('button', { name: 'Update now' });
   await expect(update).toBeVisible({ timeout: 60_000 });
-  await update.click();
-  await expect(page.getByText('Root node v2 v3', { exact: true })).toBeVisible({
+  await Promise.all([page.waitForEvent('load'), update.click()]);
+  await expect(page.getByText('Root node', { exact: true })).toBeVisible({
     timeout: 15_000,
   });
   await expect(

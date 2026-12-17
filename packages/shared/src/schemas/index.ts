@@ -11,6 +11,7 @@ import {
   MAX_MERMAID_DESCRIPTION_LENGTH,
   SUPPORTED_LANGUAGES,
 } from '../constants';
+import { IMAGE_DATA_URL_REGEX } from '../images';
 import type { NodeProperty } from '../models';
 
 /**
@@ -49,7 +50,20 @@ export const FontSchema = v.partial(
 
 export const ImageSchema = v.partial(
   v.object({
-    src: v.nullable(v.pipe(v.string(), v.maxLength(MAX_IMAGE_SRC_LENGTH))),
+    src: v.nullable(
+      v.union([
+        v.pipe(v.string(), v.maxLength(MAX_IMAGE_SRC_LENGTH)),
+        // An offline upload can use the full limit for its base64 data.
+        v.pipe(
+          v.string(),
+          v.maxLength(MAX_IMAGE_SRC_LENGTH + 'data:image/jpeg;base64,'.length),
+          v.regex(IMAGE_DATA_URL_REGEX),
+          v.check(
+            src => src.length - src.indexOf(',') - 1 <= MAX_IMAGE_SRC_LENGTH
+          )
+        ),
+      ])
+    ),
     size: v.nullable(v.number()),
   })
 );
