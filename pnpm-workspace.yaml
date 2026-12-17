@@ -89,7 +89,8 @@ overrides:
   '@babel/core@>=7.0.0 <7.29.6': '>=7.29.6 <8.0.0'
   # GHSA-67c8-pqhq-4rmx (critical) raised the floor from 5.1.5 to 5.3.2.
   'piscina@>=5.0.0-alpha.0 <5.3.2': '>=5.3.2 <6.0.0'
-  'vite@>=7.0.0 <7.3.7': '>=7.3.7 <8.0.0'
+  # GHSA-p4f5-76q4-ffq7 (critical) raised the floor from 7.3.7 to 7.3.8.
+  'vite@>=7.0.0 <7.3.8': '>=7.3.8 <8.0.0'
   # GHSA-cg2g-xh64-v4q7 (critical), GHSA-p98j-92pf-mc4p and earlier. Parent: jspdf.
   # GHSA-hrxw-jjj6-2g2j / -qm7q-q8h9-jg8q raised the floor.
   'dompurify@>=3.0.0 <3.5.0': '>=3.5.0 <4.0.0'
@@ -139,3 +140,6 @@ overrides:
   'webpack-dev-middleware@>=7.0.0 <7.4.6': '>=7.4.6 <8.0.0'
   'terser@<5.51.3': '>=5.51.3 <6.0.0'
   'glob@>=13.0.0 <13.0.7': '>=13.0.7 <14.0.0'
+  # GHSA-rfgr-cjwv-66j6 (ReDoS) hits both live majors, so there is one selector each.
+  'semver@>=6.0.0 <6.3.2': '>=6.3.2 <7.0.0'
+  'semver@>=7.0.0 <7.8.6': '>=7.8.6 <8.0.0'
