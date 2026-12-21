@@ -38,7 +38,6 @@ services:
     image: ghcr.io/b310-digital/teammapper:latest
     environment:
       MODE: PROD
-      BINDING: "0.0.0.0"
       POSTGRES_DATABASE: teammapper-db
       POSTGRES_HOST: postgres_prod
       POSTGRES_PASSWORD:
@@ -64,7 +63,6 @@ services:
       PGDATA: /var/lib/postgresql/data/pgdata
       POSTGRES_DB: teammapper-db
       POSTGRES_PASSWORD:
-      POSTGRES_PORT: 5432
       POSTGRES_USER: teammapper-user
     volumes:
       # To setup an ssl-enabled postgres server locally, you need to generate a self-signed ssl certificate.

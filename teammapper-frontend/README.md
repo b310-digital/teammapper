@@ -12,6 +12,9 @@ pnpm install
 pnpm run start
 ```
 
+The dev server listens on all interfaces. Set `BINDING` to another host, such
+as `localhost`, to restrict it.
+
 ## Dev
 
 ### Lint
