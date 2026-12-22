@@ -143,3 +143,10 @@ overrides:
   # GHSA-rfgr-cjwv-66j6 (ReDoS) hits both live majors, so there is one selector each.
   'semver@>=6.0.0 <6.3.2': '>=6.3.2 <7.0.0'
   'semver@>=7.0.0 <7.8.6': '>=7.8.6 <8.0.0'
+  # GHSA-f27v-pv5m-c5g6. Parent: @angular/cli > pacote > make-fetch-happen.
+  'http-cache-semantics@<4.3.0': '>=4.3.0 <5.0.0'
+  # GHSA-wp8c-jm64-5g84. Parents: @angular/cdk, @angular/build and @angular/cli.
+  # The 7.x copies under jsdom and cheerio have no fix inside their major.
+  'parse5@>=8.0.0 <8.1.1': '>=8.1.1 <9.0.0'
+  # GHSA-gvwc-5hr5-44p8 / -5v8x-rm7w-m4c7 / -7pqp-3q23-mwr8. Parent: less.
+  'probe-image-size@<7.5.0': '>=7.5.0 <8.0.0'
