@@ -5,7 +5,11 @@ import { GlobalExceptionFilter } from './filters/global-exception.filter'
 import { Logger } from '@nestjs/common'
 import { NestExpressApplication } from '@nestjs/platform-express'
 import { join } from 'path'
-import { installRedactingLogger } from './logging/redactingLogger'
+import {
+  installRedactingLogger,
+  RedactingLogger,
+} from './logging/redactingLogger'
+import { retentionNotice } from './map/utils/retentionNotice'
 
 async function bootstrap() {
   installRedactingLogger(configService.getLogLevels())
@@ -52,6 +56,12 @@ async function bootstrap() {
       }
     },
   })
+
+  // A logger of its own, so the line also appears when LOG_LEVEL hides `log`,
+  // as the `warn` default of docker-compose-prod.yml does.
+  new RedactingLogger('Retention').log(
+    retentionNotice(new Date(), configService.deleteAfterDays())
+  )
 
   await app.listen(configService.getPort())
 }
