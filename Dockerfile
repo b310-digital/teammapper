@@ -33,7 +33,7 @@ COPY --chown=node:node teammapper-backend $APP_BACKEND_PATH/
 RUN pnpm --filter teammapper-backend run build
 
 COPY --chown=node:node teammapper-frontend $APP_FRONTEND_PATH/
-RUN GENERATE_SOURCEMAP=false pnpm --filter teammapper-frontend run build:prod \
+RUN pnpm --filter teammapper-frontend run build:prod \
  && mv $APP_FRONTEND_PATH/dist $APP_BACKEND_PATH/client
 
 RUN pnpm --filter teammapper-backend deploy --prod --legacy /home/node/deploy

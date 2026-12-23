@@ -17,7 +17,7 @@
     "build:packages": "pnpm --filter '@teammapper/*' run build",
     "build:prod": "pnpm run build:packages && pnpm run build:frontend:prod && cp teammapper-frontend/dist -TRv teammapper-backend/client && pnpm run build:backend:prod",
     "build:backend:prod": "pnpm --filter teammapper-backend run build",
-    "build:frontend:prod": "GENERATE_SOURCEMAP=false pnpm --filter teammapper-frontend run build:prod",
+    "build:frontend:prod": "pnpm --filter teammapper-frontend run build:prod",
     "clean": "rm -rf teammapper-backend/dist teammapper-backend/client teammapper-frontend/dist packages/*/dist",
     "format": "pnpm --filter '*' run format",
     "format:check": "pnpm --filter '*' run format:check",
