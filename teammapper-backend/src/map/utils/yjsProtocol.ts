@@ -121,15 +121,19 @@ export const extractPathname = (url: string | undefined): string => {
 // (/yjs?mapId=<id>) or as the path segment y-websocket appends (/yjs/<id>).
 // The modification secret arrives as a subprotocol (see
 // `parseSecretSubprotocol`), and the gateway ignores a `secret` query param.
+// Returns the id in lower case, as Postgres stores it. Postgres matches a uuid
+// in any case, but the gateway keys the loaded maps by this string, so another
+// spelling would load a second copy of the map, and saving that copy would
+// overwrite the edits made in the first.
 export const parseMapId = (url: string | undefined): string | null => {
   if (!url) return null
   try {
     const parsed = new URL(url, 'http://localhost')
     const pathParts = parsed.pathname.split('/').filter(Boolean)
-    return (
+    const mapId =
       parsed.searchParams.get('mapId') ??
       (pathParts.length >= 2 ? pathParts[1] : null)
-    )
+    return mapId?.toLowerCase() ?? null
   } catch {
     return null
   }

@@ -133,7 +133,16 @@ export class YjsGateway implements OnModuleInit, OnModuleDestroy {
     server.on(
       'upgrade',
       (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-        if (!extractPathname(request.url).startsWith('/yjs')) return
+        // Node removes its own error listener before this event, and an error
+        // without a listener, such as a connection reset, ends the process.
+        socket.on('error', (error) => this.logSocketFault(error))
+
+        if (!extractPathname(request.url).startsWith('/yjs')) {
+          // Nothing else answers an upgrade, so the socket would stay open.
+          socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
+          socket.destroy()
+          return
+        }
 
         if (
           !offersCurrentSubprotocol(request.headers['sec-websocket-protocol'])
@@ -161,6 +170,11 @@ export class YjsGateway implements OnModuleInit, OnModuleDestroy {
     )
 
     wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
+      // setupSync adds the listener that handles a fault, but only after the
+      // database lookups, and never on a rejected connection. Until then an
+      // invalid frame would raise an error without a listener, which ends the
+      // process. `ws` closes the socket on its own.
+      ws.on('error', (error) => this.logSocketFault(error))
       this.handleConnection(ws, req).catch((err) =>
         this.logger.error(
           `Unhandled connection error: ${err instanceof Error ? err.message : String(err)}`
@@ -178,6 +192,11 @@ export class YjsGateway implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy(): void {
     this.cleanup()
+  }
+
+  /** Logs a fault any client can cause, so at debug level only. */
+  private logSocketFault(error: Error): void {
+    this.logger.debug(`Socket fault: ${error.message}`)
   }
 
   // Close all WebSocket connections for a specific map (used on map deletion)

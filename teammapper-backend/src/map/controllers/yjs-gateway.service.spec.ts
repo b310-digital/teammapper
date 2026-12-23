@@ -20,6 +20,8 @@ import * as Y from 'yjs'
 import { jest } from '@jest/globals'
 import { createServer } from 'http'
 import type { IncomingMessage, Server } from 'http'
+import type { Duplex } from 'stream'
+import { connect } from 'net'
 import type { AddressInfo } from 'net'
 import type { HttpAdapterHost } from '@nestjs/core'
 import {
@@ -1254,6 +1256,75 @@ describe('YjsGateway', () => {
         upgradeRequired,
         upgradeRequired,
       ])
+    })
+
+    // An error event without a listener ends the server process. Jest keeps
+    // its own process alive, so the tests check that a listener logged it.
+    describe('socket faults before the setup completes', () => {
+      let debug: jest.SpiedFunction<Logger['debug']>
+
+      beforeEach(() => {
+        debug = jest
+          .spyOn(Logger.prototype, 'debug')
+          .mockImplementation(() => {})
+      })
+
+      // Writes plain text to the raw socket, which `ws` refuses as a frame
+      const sendInvalidFrame = (path: string): Promise<void> => {
+        const { port } = server.address() as AddressInfo
+        const client = new WebSocket(
+          `ws://127.0.0.1:${port}${path}`,
+          YJS_SUBPROTOCOL
+        )
+        return new Promise((resolve, reject) => {
+          client.on('open', () => {
+            const { _socket } = client as unknown as { _socket: Duplex }
+            _socket.write('not a WebSocket frame')
+          })
+          client.on('close', () => resolve())
+          client.on('error', reject)
+        })
+      }
+
+      it('survives an invalid frame on a rejected connection', async () => {
+        await sendInvalidFrame('/yjs')
+
+        expect(debug).toHaveBeenCalledWith(
+          expect.stringContaining('Socket fault: Invalid WebSocket frame')
+        )
+      })
+
+      it('survives an invalid frame while the map lookup runs', async () => {
+        let finishLookup = (_map: MmpMap | null): void => undefined
+        mapsService.findMap.mockReturnValueOnce(
+          new Promise((resolve) => (finishLookup = resolve))
+        )
+
+        await sendInvalidFrame('/yjs/map-1')
+        finishLookup(null)
+
+        expect(debug).toHaveBeenCalledWith(
+          expect.stringContaining('Socket fault: Invalid WebSocket frame')
+        )
+      })
+
+      it('answers an upgrade outside /yjs with 404 and closes it', async () => {
+        const { port } = server.address() as AddressInfo
+        const socket = connect(port, '127.0.0.1')
+        socket.setTimeout(2000, () => socket.destroy())
+        socket.write(
+          'GET /other HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'
+        )
+
+        const response = await new Promise<string>((resolve, reject) => {
+          let received = ''
+          socket.on('data', (data) => (received += data.toString()))
+          socket.on('close', () => resolve(received))
+          socket.on('error', reject)
+        })
+
+        expect(response).toContain('404 Not Found')
+      })
     })
 
     // Opens a writable client that keeps a replica of the map. `synced`

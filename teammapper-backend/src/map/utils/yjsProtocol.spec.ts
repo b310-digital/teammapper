@@ -159,6 +159,8 @@ describe('yjsProtocol', () => {
     it.each([
       ['the mapId query param', '/yjs?mapId=abc&secret=xyz', 'abc'],
       ['the path segment', '/yjs/abc?secret=xyz', 'abc'],
+      ['an upper case query param', '/yjs?mapId=ABC', 'abc'],
+      ['an upper case path segment', '/yjs/ABC', 'abc'],
       ['a URL without a map id', '/yjs', null],
       ['a missing URL', undefined, null],
     ])('reads %s', (_label, url, mapId) => {
