@@ -1269,7 +1269,7 @@ describe('YjsGateway', () => {
           .mockImplementation(() => {})
       })
 
-      // A frame with reserved bits and a reserved opcode, which `ws` refuses
+      // Writes plain text to the raw socket, which `ws` refuses as a frame
       const sendInvalidFrame = (path: string): Promise<void> => {
         const { port } = server.address() as AddressInfo
         const client = new WebSocket(
@@ -1279,7 +1279,7 @@ describe('YjsGateway', () => {
         return new Promise((resolve, reject) => {
           client.on('open', () => {
             const { _socket } = client as unknown as { _socket: Duplex }
-            _socket.write('\xff\x80\0\0\0\0', 'latin1')
+            _socket.write('not a WebSocket frame')
           })
           client.on('close', () => resolve())
           client.on('error', reject)
