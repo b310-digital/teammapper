@@ -48,22 +48,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         default: {
           // Handle any runtime errors outside HTTP/WS contexts
           this.logger.error(`Unhandled exception type: ${ctx}`)
-          // Forward to the global error handler
-          if (exception instanceof Error) {
-            process.emitWarning(exception)
-          } else {
-            process.emitWarning(new Error(String(exception)), 'UnhandledError')
-          }
         }
       }
     } catch (handlerError) {
-      // If the error handler itself fails, log it and emit to process
+      // Log only: process.emitWarning makes Node print the raw error to
+      // stderr, past the redacting logger.
       this.logger.error('Global exception handler failed: ', handlerError)
-      if (handlerError instanceof Error) {
-        process.emitWarning(handlerError)
-      } else {
-        process.emitWarning(new Error(String(handlerError)), 'HandlerError')
-      }
     }
   }
 }

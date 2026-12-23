@@ -112,7 +112,7 @@ describe('orderNodesFromRoot', () => {
     expect(orderNodesFromRoot(nodes).map((n) => n.id)).toEqual(['root'])
   })
 
-  it('logs the ids of the nodes it leaves out', () => {
+  it('logs how many nodes it leaves out', () => {
     const warn = jest.spyOn(Logger, 'warn').mockImplementation(() => {})
     const nodes = [
       makeNode({ id: 'root', root: true }),
@@ -122,7 +122,7 @@ describe('orderNodesFromRoot', () => {
     orderNodesFromRoot(nodes)
 
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('orphan'),
+      'Leaving out 1 nodes no root reaches',
       'orderNodesFromRoot'
     )
   })

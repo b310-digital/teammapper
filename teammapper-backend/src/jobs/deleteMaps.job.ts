@@ -3,8 +3,10 @@ import { MapsService } from '../map/services/maps.service'
 import { JobsModule } from './jobs.module'
 import { Logger } from '@nestjs/common'
 import configService from '../config.service'
+import { installRedactingLogger } from '../logging/redactingLogger'
 
 async function bootstrap() {
+  installRedactingLogger()
   const application = await NestFactory.createApplicationContext(JobsModule)
 
   const logger = new Logger('TaskRunner')

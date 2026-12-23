@@ -124,12 +124,27 @@ connections, set `FEATURE_YJS_RATE_LIMITING=true`. Then size
 `WS_GLOBAL_MAX_CONNECTIONS` and `WS_PER_IP_MAX_CONNECTIONS` to the memory of
 the host. Without the feature flag, the backend caps neither.
 
+### Redacted logs
+
+The backend redacts everything it logs:
+
+- Every UUID, which covers map ids, admin ids and modification secrets,
+  becomes `[redacted]`. A log line cannot be traced back to its map.
+- The values of `AI_LLM_TOKEN`, `JWT_SECRET` and `POSTGRES_PASSWORD` become
+  `[redacted]` too when they have at least 8 characters.
+- Embedded images become `[data URL]`, and very long text is cut.
+- Errors keep their message and stack, but not their other fields, such as SQL
+  parameters.
+
+The logs of a reverse proxy are not covered. Request paths contain map ids, so
+turn off or filter its access log if those must stay private.
+
 ### Rejected map updates
 
 The backend logs a rejected change as a WARN line:
 
 ```
-Rejected map update on map <mapId>: reason=<reason> bytes=<bytes> clients=<count> action=<action> suppressed=<n>
+Rejected map update on map [redacted]: reason=<reason> bytes=<bytes> clients=<count> action=<action> suppressed=<n>
 ```
 
 - `reason`: the rule that rejected the change, for example `mapTooLarge`,

@@ -87,8 +87,8 @@ const errorMessage = (error: unknown): string =>
  * read. A map open during the run can write its data URLs back; the next run
  * moves them, and the cleanup job deletes the images that became unused.
  *
- * The service logs every node that keeps its data URL, with its map id and
- * node id, and continues with the next image or map.
+ * The service logs a reason for every node that keeps its data URL, and
+ * continues with the next image or map.
  */
 @Injectable()
 export class ImageExtractionService {

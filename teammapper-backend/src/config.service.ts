@@ -73,6 +73,17 @@ class ConfigService {
     return hierarchy.slice(0, cutoff + 1)
   }
 
+  /**
+   * The credentials that no log line may contain. Leaves out short values,
+   * since removing those would garble ordinary words.
+   */
+  public getSecrets(): string[] {
+    return ['AI_LLM_TOKEN', 'JWT_SECRET', 'POSTGRES_PASSWORD']
+      .map((key) => this.getValue(key, false))
+      .filter((value) => value !== undefined)
+      .filter((value) => value.length >= 8)
+  }
+
   public deleteAfterDays() {
     return parseInt(this.getValue('DELETE_AFTER_DAYS', false) || '30')
   }

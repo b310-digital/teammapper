@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common'
 import AppDataSource from '../data-source'
+import { installRedactingLogger } from '../logging/redactingLogger'
 
 /**
  * Runs the pending TypeORM migrations against the configured database. The
@@ -7,6 +8,7 @@ import AppDataSource from '../data-source'
  * image needs no package manager and no path into the TypeORM package.
  */
 async function migrate() {
+  installRedactingLogger()
   const logger = new Logger('TaskRunner')
   await AppDataSource.initialize()
 

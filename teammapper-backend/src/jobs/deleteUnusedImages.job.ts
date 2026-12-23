@@ -2,8 +2,10 @@ import { NestFactory } from '@nestjs/core'
 import { ImagesService } from '../map/services/images.service'
 import { JobsModule } from './jobs.module'
 import { Logger } from '@nestjs/common'
+import { installRedactingLogger } from '../logging/redactingLogger'
 
 async function bootstrap() {
+  installRedactingLogger()
   const application = await NestFactory.createApplicationContext(JobsModule)
 
   const logger = new Logger('TaskRunner')

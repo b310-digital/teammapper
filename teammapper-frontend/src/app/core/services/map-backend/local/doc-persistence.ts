@@ -271,7 +271,7 @@ function openMapDatabase(
 
 async function createOrOpen(name: string): Promise<IDBDatabase> {
   const database = await openMapDatabase(name, true);
-  if (!database) throw new Error(`Failed to open the database ${name}`);
+  if (!database) throw new Error('Failed to open the map database');
   database.onversionchange = () => database.close();
   return database;
 }
