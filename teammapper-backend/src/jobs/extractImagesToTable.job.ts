@@ -2,8 +2,10 @@ import { NestFactory } from '@nestjs/core'
 import { ImageExtractionService } from '../map/services/image-extraction.service'
 import { JobsModule } from './jobs.module'
 import { Logger } from '@nestjs/common'
+import { installRedactingLogger } from '../logging/redactingLogger'
 
 async function bootstrap() {
+  installRedactingLogger()
   const application = await NestFactory.createApplicationContext(JobsModule)
 
   const logger = new Logger('TaskRunner')
@@ -20,7 +22,7 @@ async function bootstrap() {
   )
   if (result.failedNodes > 0 || result.failedMaps > 0) {
     logger.warn(
-      `${result.failedNodes} nodes and ${result.failedMaps} maps failed; the warnings and errors above name each one`
+      `${result.failedNodes} nodes and ${result.failedMaps} maps failed; the warnings and errors above give the reasons`
     )
   }
   logger.log('--- Finished extracting images ---')

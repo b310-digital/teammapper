@@ -188,6 +188,15 @@ suppression. `packages/mermaid-mindmap-parser` is vendored from mermaid (see its
 README and LICENSE), so it has no lint config and no `lint` script, and
 `pnpm run lint` skips it. Do not add one.
 
+## Logging
+
+The backend never writes a map id, a secret or a whole object to its logs.
+`installRedactingLogger` in `teammapper-backend/src/logging` enforces that for
+every Nest `Logger`. Call it first in each entry point, and log through
+`Logger`: `console` and `process.emitWarning` print past the redaction. When
+you add a credential to the environment, add its variable to
+`ConfigService.getSecrets`.
+
 ## Types and imports
 
 `packages/shared` owns every type that crosses the wire, so import those from

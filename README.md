@@ -273,7 +273,7 @@ or lower case. An unset, empty or other value keeps the default.
 | `IMPRINT_URL` | Target of the imprint link in the start page footer and the info dialog; unset or empty hides the link | unset |
 | `PRIVACY_URL` | Target of the privacy policy link in the start page footer and the info dialog; unset or empty hides the link | unset |
 | `AI_LLM_MODEL` | The LLM that AI generate uses; the AI dialog shows its name while `AI_ENABLED` is on | unset |
-| `DELETE_AFTER_DAYS` | Number of days before unused maps are deleted | `30` |
+| `DELETE_AFTER_DAYS` | Number of days before unused maps are deleted; the server logs it with an example date at startup | `30` |
 | `IGNORE_SETTINGS_OVERRIDE` | With `true`, the server skips `config/settings.override.json` and reads the [user settings](#user-settings) from `settings.default.json` | `false` |
 | `MODE` | Sets the default log level: `debug` with `DEV`, `log` with any other value | unset |
 | `LOG_LEVEL` | NestJS log verbosity (`error`, `warn`, `log`, `debug`, `verbose`); wins over `MODE` | `debug` with `MODE=DEV`, `log` otherwise |

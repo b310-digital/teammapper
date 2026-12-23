@@ -94,7 +94,8 @@ The import removes the parent link of each self-referencing node, each node
 with a missing parent, and one node in each cycle. The user sees one warning.
 
 When the backend saves or duplicates a map, it omits orphaned nodes, logs their
-IDs and deletes their database rows to satisfy the parent foreign key.
+number and deletes their database rows to satisfy the parent
+foreign key.
 
 A node with no parent is a root node, never an orphaned node.
 

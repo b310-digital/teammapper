@@ -51,6 +51,8 @@ const createMap = (uuid: string, nodes: IMmpClientNode[]): ClientMap => {
   }
 }
 
+// Keeps Nest's default logger: this development job prints the id of the map
+// it created, so the developer can open the map.
 async function bootstrap() {
   const application = await NestFactory.createApplicationContext(JobsModule)
 

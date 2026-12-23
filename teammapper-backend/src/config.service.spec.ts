@@ -14,6 +14,17 @@ describe('ConfigService', () => {
     return require('./config.service').default // eslint-disable-line @typescript-eslint/no-require-imports
   }
 
+  describe('getSecrets', () => {
+    it('returns the credentials that are set and long enough', () => {
+      const config = createConfigService({
+        AI_LLM_TOKEN: 'fake-llm-token',
+        JWT_SECRET: undefined,
+        POSTGRES_PASSWORD: 'short',
+      })
+      expect(config.getSecrets()).toEqual(['fake-llm-token'])
+    })
+  })
+
   describe('getLogLevels', () => {
     it('returns error, warn, log, debug when LOG_LEVEL=debug', () => {
       const config = createConfigService({ LOG_LEVEL: 'debug' })

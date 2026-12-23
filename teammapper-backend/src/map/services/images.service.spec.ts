@@ -405,7 +405,7 @@ describe('ImagesService', () => {
       expect(rows.map((row) => row.id)).toEqual([imageIdOf(kept)])
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining(
-          `copyImages(): map ${source.id} to map ${target.id} dropped images without bytes: ${imageIdOf(lost)}`
+          `copyImages(): map ${source.id} to map ${target.id} dropped 1 images without bytes`
         )
       )
       warn.mockRestore()

@@ -198,7 +198,7 @@ export class ImagesService {
   ): void {
     if (dropped.length === 0) return
     this.logger.warn(
-      `copyImages(): map ${sourceMapId} to map ${targetMapId} dropped images without bytes: ${dropped.map((image) => image.id).join(', ')}`
+      `copyImages(): map ${sourceMapId} to map ${targetMapId} dropped ${dropped.length} images without bytes`
     )
   }
 

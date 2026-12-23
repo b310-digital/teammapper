@@ -16,14 +16,14 @@ export const orderNodesFromRoot = (
   }))
 
   const { ordered, unreached } = sortNodesParentFirst(adapted)
-  logUnreached(unreached.map((a) => a.id))
+  logUnreached(unreached.length)
   return assignOrderNumbers(ordered.map((a) => ({ ...a.node })))
 }
 
-const logUnreached = (ids: string[]): void => {
-  if (ids.length === 0) return
+const logUnreached = (count: number): void => {
+  if (count === 0) return
   Logger.warn(
-    `Leaving out ${ids.length} nodes no root reaches: ${ids.join(', ')}`,
+    `Leaving out ${count} nodes no root reaches`,
     'orderNodesFromRoot'
   )
 }
