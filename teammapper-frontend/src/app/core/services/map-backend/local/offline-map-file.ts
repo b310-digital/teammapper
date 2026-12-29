@@ -35,6 +35,28 @@ export interface OfflineMapFile extends MapExport {
   metadata: { createdAt: string; lastModified: string };
 }
 
+export function readBackup(json: string, now: string): OfflineMapFile[] {
+  const value: unknown = JSON.parse(json);
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('backupVersion' in value)
+  ) {
+    return [readOfflineMapFile(json, now)];
+  }
+  if (
+    value.backupVersion !== 1 ||
+    !('maps' in value) ||
+    !Array.isArray(value.maps) ||
+    !value.maps.length
+  ) {
+    throw new Error('Unsupported map backup');
+  }
+  return value.maps.map((map: unknown) =>
+    readOfflineMapFile(JSON.stringify(map), now)
+  );
+}
+
 export function readOfflineMapFile(json: string, now: string): OfflineMapFile {
   const file = parseMapFile(json);
   const fields: unknown = JSON.parse(json);

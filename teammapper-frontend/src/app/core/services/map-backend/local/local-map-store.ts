@@ -18,22 +18,29 @@ import { SaveStatus } from '../../app-update/save-status';
 import { PrivateServerMap, ServerMap } from '../../map-sync/server-types';
 import { ImageUploadError } from '../../mmp/node-images';
 import { UtilsService } from '../../utils/utils.service';
+import { MapBackups } from '../map-backups';
 import { MapStore, ReportedMapStoreError } from '../map-store';
 import { LocalMapConnection } from './local-map-connection';
 import {
   mapFileFromDoc,
   newRootNode,
   OfflineMapFile,
+  readBackup,
   readOfflineMapFile,
 } from './offline-map-file';
-import { imageBlob, OfflineImages, separateImages } from './offline-map-images';
+import {
+  embedImages,
+  imageBlob,
+  OfflineImages,
+  separateImages,
+} from './offline-map-images';
 import { OfflineMapRecord, OfflineMapStorage } from './offline-map-storage';
 
 export const MAX_IMAGE_BYTES = 150_000;
 export const MAX_IMAGE_BYTES_PER_MAP = 2_000_000;
 
 @Injectable()
-export class LocalMapStore implements MapStore {
+export class LocalMapStore implements MapStore, MapBackups {
   private readonly toastr = inject(ToastrService);
   private readonly saveStatus = inject(SaveStatus);
   private readonly utils = inject(UtilsService);
@@ -66,24 +73,9 @@ export class LocalMapStore implements MapStore {
       options: {},
       metadata: { createdAt: now, lastModified: now },
     };
-    const separated = separateImages(file);
-    const record = {
-      id: uuidv4(),
-      adminId: uuidv4(),
-      modificationSecret: uuidv4(),
-      json: JSON.stringify(separated.file),
-    };
-    try {
-      await this.storage.add({ record, images: separated.images });
-      void navigator.storage?.persist?.().catch(() => undefined);
-    } catch (error) {
-      console.error('Failed to write to browser storage:', error);
-      void this.showError('TOASTS.ERRORS.BROWSER_STORAGE_FAILED');
-      throw new ReportedMapStoreError('The browser storage write failed');
-    }
-
+    const [record] = await this.addMaps([file]);
     return {
-      map: toServerMap(record, separated.file),
+      map: toServerMap(record, file),
       adminId: record.adminId,
       modificationSecret: record.modificationSecret,
     };
@@ -278,6 +270,48 @@ export class LocalMapStore implements MapStore {
     await Promise.all(
       [...this.writers.values()].map(({ connection }) => connection.flush())
     );
+  }
+
+  async downloadBackup(id?: string): Promise<string> {
+    if (id !== undefined) return JSON.stringify(await this.backupMap(id));
+    const records = await this.storage.list();
+    if (!records.length) throw new Error('There are no saved maps');
+    const maps = await Promise.all(
+      records.map(record => this.backupMap(record.id))
+    );
+    return JSON.stringify({ backupVersion: 1, maps });
+  }
+
+  private async backupMap(id: string): Promise<OfflineMapFile> {
+    const saved = await this.storage.load(id);
+    if (!saved) throw new Error('The saved map no longer exists');
+    return embedImages(readFile(saved.record), saved.images);
+  }
+
+  async restoreBackup(json: string): Promise<void> {
+    await this.addMaps(readBackup(json, new Date().toISOString()));
+  }
+
+  private async addMaps(files: OfflineMapFile[]): Promise<OfflineMapRecord[]> {
+    const entries = files.map(content => {
+      const { file, images } = separateImages(content);
+      const record = {
+        id: uuidv4(),
+        adminId: uuidv4(),
+        modificationSecret: uuidv4(),
+        json: JSON.stringify(file),
+      };
+      return { record, images };
+    });
+    try {
+      await this.storage.add(entries);
+      void navigator.storage?.persist?.().catch(() => undefined);
+      return entries.map(({ record }) => record);
+    } catch (error) {
+      console.error('Failed to write to browser storage:', error);
+      void this.showError('TOASTS.ERRORS.BROWSER_STORAGE_FAILED');
+      throw new ReportedMapStoreError('The browser storage write failed');
+    }
   }
 
   private async readMap(id: string) {

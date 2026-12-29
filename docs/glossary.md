@@ -384,6 +384,11 @@ Write "duplicate", never "clone" or "fork".
 The maximum image storage allowed for one map through uploads or duplication.
 Existing inline images and the image extraction job can exceed this limit.
 
+### Backup
+
+A JSON file containing the last saved copy of one or more offline maps.
+Restoring a backup adds copies with new addresses.
+
 ### Offline build
 
 A static frontend that runs without a backend. Maps stay in this browser's

@@ -1,5 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import path from 'path';
+import { readFileSync } from 'node:fs';
+import { parseMapFile } from '@teammapper/shared';
 import {
   addChild,
   arrows,
@@ -158,6 +160,63 @@ test('hands edit access to a waiting tab with the latest saved map', async ({
     /^blob:/
   );
   await addChild(secondTab, 'Root node', 'From the second tab');
+});
+
+test('downloads and restores a map from the offline map list', async ({
+  page,
+}, testInfo) => {
+  await enableArrows(page);
+  await createMapWithTwoChildren(page);
+  await connectWithArrow(page, 'Alpha', 'Beta');
+  await addImage(page, 'Beta');
+  const original = page.url();
+  await waitForSavedImage(page);
+  await page.evaluate(() => (location.hash = '/'));
+
+  const downloaded = page.waitForEvent('download');
+  await page
+    .getByRole('button', { name: 'Download backup: Root node' })
+    .click();
+  const backupPath = testInfo.outputPath('backup.json');
+  await (await downloaded).saveAs(backupPath);
+
+  await page
+    .locator('input[accept=".json,application/json"]')
+    .setInputFiles(backupPath);
+  const maps = page.getByRole('link', { name: 'Root node', exact: true });
+  await expect(maps).toHaveCount(2);
+  const links = await maps.evaluateAll(links =>
+    links.map(link => (link as HTMLAnchorElement).href)
+  );
+  const restored = links.find(url => url !== original);
+  if (!restored) throw new Error('Missing restored map');
+  await page.goto(restored);
+  await expect(page.getByText('Beta', { exact: true })).toBeVisible();
+  await expect(arrows(page)).toHaveCount(1);
+  await expect(page.locator('svg image')).toHaveAttribute('href', /^blob:/);
+});
+
+test('positions nodes when restoring an older JSON file without coordinates', async ({
+  page,
+}) => {
+  const { nodes } = parseMapFile(readFileSync(MAP_FILE_PATH, 'utf8'));
+  const legacyNodes = nodes.map(node => ({ ...node, coordinates: undefined }));
+
+  await page.goto('/');
+  await page.locator('input[accept=".json,application/json"]').setInputFiles({
+    name: 'older-map.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(legacyNodes)),
+  });
+  await page.getByRole('link', { name: 'Root node', exact: true }).click();
+
+  const root = page.locator('g.node').filter({ hasText: 'Root node' });
+  const child = page.locator('g.node').filter({ hasText: 'test' });
+  await expect(root).toBeVisible();
+  await expect(child).toBeVisible();
+  expect(await child.getAttribute('transform')).not.toBe(
+    await root.getAttribute('transform')
+  );
 });
 
 test('requests nothing from a server', async ({ page, baseURL }) => {

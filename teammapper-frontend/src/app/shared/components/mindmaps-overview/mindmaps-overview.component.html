@@ -6,6 +6,30 @@
       }}</mat-card-content>
     </mat-card>
   }
+  @if (backups) {
+    <div class="backup-actions">
+      <button
+        mat-button
+        [disabled]="backupBusy() || !ownedEntries().length"
+        (click)="downloadBackup()">
+        <mat-icon>download</mat-icon>
+        {{ 'PAGES.SETTINGS.BACKUP_ALL' | translate }}
+      </button>
+      <button
+        mat-button
+        [disabled]="backupBusy()"
+        (click)="backupInput.click()">
+        <mat-icon>upload</mat-icon>
+        {{ 'PAGES.SETTINGS.BACKUP_RESTORE' | translate }}
+      </button>
+      <input
+        #backupInput
+        type="file"
+        accept=".json,application/json"
+        hidden
+        (change)="restoreBackup(backupInput)" />
+    </div>
+  }
   @if (ownedEntries().length > 0) {
     <mat-card class="map-list-main">
       <mat-card-header>
@@ -29,21 +53,36 @@
                   {{ ownedEntry.cachedAdminMapValue.createdAt | localizedDate }}
                 </span>
               }
-              @if (ownedEntry.cachedAdminMapValue.adminId) {
-                <button
-                  matListItemMeta
-                  mat-icon-button
-                  class="delete-map-button"
-                  (click)="deleteMap(ownedEntry)"
-                  [title]="'PAGES.SETTINGS.DELETE' | translate"
-                  [attr.aria-label]="
-                    ('PAGES.SETTINGS.DELETE' | translate) +
-                    ': ' +
-                    getMapTitle(ownedEntry)
-                  ">
-                  <mat-icon>delete</mat-icon>
-                </button>
-              }
+              <span matListItemMeta class="map-actions">
+                @if (backups) {
+                  <button
+                    mat-icon-button
+                    [disabled]="backupBusy()"
+                    (click)="downloadBackup(ownedEntry)"
+                    [title]="'PAGES.SETTINGS.BACKUP_DOWNLOAD' | translate"
+                    [attr.aria-label]="
+                      ('PAGES.SETTINGS.BACKUP_DOWNLOAD' | translate) +
+                      ': ' +
+                      getMapTitle(ownedEntry)
+                    ">
+                    <mat-icon>download</mat-icon>
+                  </button>
+                }
+                @if (ownedEntry.cachedAdminMapValue.adminId) {
+                  <button
+                    mat-icon-button
+                    class="delete-map-button"
+                    (click)="deleteMap(ownedEntry)"
+                    [title]="'PAGES.SETTINGS.DELETE' | translate"
+                    [attr.aria-label]="
+                      ('PAGES.SETTINGS.DELETE' | translate) +
+                      ': ' +
+                      getMapTitle(ownedEntry)
+                    ">
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                }
+              </span>
             </mat-list-item>
           }
         </mat-list>

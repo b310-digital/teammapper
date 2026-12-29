@@ -4,6 +4,7 @@ import {
   MapConnectionFactory,
 } from '../map-connection';
 import { MAP_STORE } from '../map-store';
+import { MAP_BACKUPS } from '../map-backups';
 import {
   OFFLINE_MODE,
   OFFLINE_UPDATES,
@@ -32,6 +33,7 @@ export function provideLocalMapBackend(): EnvironmentProviders {
       deps: [LocalMapStore],
     },
     { provide: MAP_STORE, useExisting: LocalMapStore },
+    { provide: MAP_BACKUPS, useExisting: LocalMapStore },
     {
       provide: MAP_CONNECTION_FACTORY,
       useFactory: connectLocally,

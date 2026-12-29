@@ -63,13 +63,21 @@ export class OfflineMapStorage {
     return this.read(db, maps => maps.getAll());
   }
 
-  async add({ record, images }: StoredMap): Promise<void> {
+  async add(entries: StoredMap[]): Promise<void> {
+    if (!entries.length) return;
     await this.write(
       transaction => {
-        transaction.objectStore(MAPS).add(record);
-        this.writeImages(transaction, record.id, images);
+        for (const { record, images } of entries) {
+          transaction.objectStore(MAPS).add(record);
+          this.writeImages(transaction, record.id, images);
+        }
       },
-      async (previous, stage) => [...previous, await stage(record, images)]
+      async (previous, stage) =>
+        previous.concat(
+          await Promise.all(
+            entries.map(({ record, images }) => stage(record, images))
+          )
+        )
     );
   }
 
