@@ -31,13 +31,15 @@ change is local, a peer's or an undo, and emits `mapChange` afterwards. mmp
 keeps render data only: measured sizes, rings, image loads, the drag preview,
 the selection and the view state.
 
-The entry point exports one function, `create(ref, data, options?)`, and
-types. `create` returns an `MmpInstance`, the object that carries every map
-function. `setEditable(editable)` switches editing and dragging on or off
+`create(ref, data, options?)` returns an `MmpInstance`, which provides the
+functions for an open map. `setEditable(editable)` switches editing and dragging on or off
 together without a redraw, `updateOption(property, value)` applies
 `centerOnResize`, `showLinktext`, `defaultNode` or `rootNode` to the open map,
 and `destroy()` removes the map. Each map registers
 its own window resize listener, so several maps can share a page.
+
+`computeMapLayout(nodes)` computes node coordinates without opening a map.
+The offline build uses it when loading JSON maps with missing coordinates.
 
 The entry point exports no `MapData` implementation. The mmp specs run against
 `InMemoryMapData` in `src/test/in-memory-map-data.ts`, which the build leaves

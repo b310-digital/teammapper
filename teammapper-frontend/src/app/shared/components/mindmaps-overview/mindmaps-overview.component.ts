@@ -58,9 +58,11 @@ export class MindmapsOverview implements OnInit {
   public ownedEntries = signal<CachedAdminMapEntry[]>([]);
 
   public async ngOnInit() {
-    this.cachedAdminMapEntries.set(
-      await this.settingsService.getCachedAdminMapEntries()
-    );
+    if (!this.offlineMode) {
+      this.cachedAdminMapEntries.set(
+        await this.settingsService.getCachedAdminMapEntries()
+      );
+    }
     this.ownedEntries.set(await this.mapStore.listMaps());
   }
 

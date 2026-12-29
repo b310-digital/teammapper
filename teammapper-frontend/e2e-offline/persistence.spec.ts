@@ -33,15 +33,44 @@ async function enableArrows(page: Page) {
   });
 }
 
-/**
- * Reloads the page once the last edit is stored. y-indexeddb writes each edit
- * in an IndexedDB transaction of its own, and Chromium drops a transaction
- * still running when the page unloads, so a reload right after an edit can
- * lose it. The map shows no sign of a finished write to wait for.
- */
-async function reloadOnceStored(page: Page) {
-  await page.waitForTimeout(500);
+/** Wait for the IndexedDB transaction before reloading the page. */
+async function waitForSavedImage(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const id = location.hash.split('/')[2]?.split('#')[0];
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open('teammapper-offline-json');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        try {
+          return await new Promise<boolean>((resolve, reject) => {
+            const transaction = db.transaction(['maps', 'images']);
+            const map = transaction.objectStore('maps').get(id);
+            const images = transaction.objectStore('images').get(id);
+            transaction.oncomplete = () => {
+              const json: string = map.result?.json ?? '';
+              resolve(
+                json.includes('image:') &&
+                  !json.includes('data:image/') &&
+                  images.result?.size === 1
+              );
+            };
+            transaction.onabort = () => reject(transaction.error);
+          });
+        } finally {
+          db.close();
+        }
+      })
+    )
+    .toBe(true);
+}
+
+async function reloadMap(page: Page) {
+  await waitForSavedImage(page);
   await page.reload();
+  await expect(page.locator('#add-tree-button')).toBeEnabled();
 }
 
 /** Selects the node named `name` and gives it the test image. */
@@ -95,7 +124,7 @@ test('keeps edits, a node image and an arrow across a reload', async ({
   await expect(arrows(page)).toHaveCount(1);
   await addImage(page, 'Beta');
 
-  await reloadOnceStored(page);
+  await reloadMap(page);
 
   await expect(page.getByText('Alpha child', { exact: true })).toBeVisible();
   await expect(page.getByText('Beta', { exact: true })).toBeVisible();
@@ -104,43 +133,31 @@ test('keeps edits, a node image and an arrow across a reload', async ({
   await expect(page.locator('svg image')).toHaveAttribute('href', /^blob:/);
 });
 
-test('keeps the edits of two tabs on the same map', async ({ page }) => {
-  await createMap(page);
-  const secondTab = await page.context().newPage();
-  await secondTab.goto(page.url());
-  await expect(secondTab.locator('#add-tree-button')).toBeEnabled();
-
-  await addChild(page, 'Root node', 'From the first tab');
-  await addChild(secondTab, 'Root node', 'From the second tab');
-
-  for (const tab of [page, secondTab]) {
-    await reloadOnceStored(tab);
-    await expect(tab.getByText('From the first tab')).toBeVisible();
-    await expect(tab.getByText('From the second tab')).toBeVisible();
-  }
-});
-
-test('stops an open tab once a later build updated the stored maps', async ({
+test('hands edit access to a waiting tab with the latest saved map', async ({
   page,
 }) => {
   await createMap(page);
-  await expect(page.locator('#add-tree-button')).toBeEnabled();
-  const laterBuild = await page.context().newPage();
-  await laterBuild.goto(page.url());
+  const secondTab = await page.context().newPage();
+  await secondTab.goto(page.url());
+  await expect(secondTab.getByText('Root node', { exact: true })).toBeVisible();
+  await expect(secondTab.locator('#add-tree-button')).toBeDisabled();
 
-  // A later build announces its format number on first access. The channel
-  // name follows CHANNEL_NAME in format-channel.ts, the text below follows
-  // BROWSER_STORAGE_UPDATED in en.json.
-  await laterBuild.evaluate(() => {
-    const channel = new BroadcastChannel('teammapper-offline-format');
-    channel.postMessage({ formatNumber: 2 });
-    channel.close();
-  });
-
+  await addChild(page, 'Root node', 'From the first tab');
+  await addImage(page, 'From the first tab');
   await expect(
-    page.getByText('This tab saves no more changes', { exact: false })
+    secondTab.getByText('From the first tab', { exact: true })
+  ).toHaveCount(0);
+  // Leaving the map within the app flushes pending edits before handing off.
+  await page.evaluate(() => (location.hash = '/'));
+  await expect(secondTab.locator('#add-tree-button')).toBeEnabled();
+  await expect(
+    secondTab.getByText('From the first tab', { exact: true })
   ).toBeVisible();
-  await expect(page.locator('#add-tree-button')).toBeDisabled();
+  await expect(secondTab.locator('svg image')).toHaveAttribute(
+    'href',
+    /^blob:/
+  );
+  await addChild(secondTab, 'Root node', 'From the second tab');
 });
 
 test('requests nothing from a server', async ({ page, baseURL }) => {
@@ -149,7 +166,7 @@ test('requests nothing from a server', async ({ page, baseURL }) => {
 
   await createMapWithTwoChildren(page);
   await addImage(page, 'Alpha');
-  await reloadOnceStored(page);
+  await reloadMap(page);
   await expect(page.getByText('Beta', { exact: true })).toBeVisible();
   await importJson(page);
   await exportMap(page, 'Exports the map as JSON');

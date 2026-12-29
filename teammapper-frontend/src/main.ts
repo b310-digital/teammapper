@@ -34,8 +34,8 @@ if (environment.production) {
 
 /**
  * Provides the map backend of the build. The web build drops the offline
- * branch before bundling. The dynamic imports keep the local backend and
- * y-indexeddb out of the main chunk even if tree-shaking keeps the branch.
+ * branch before bundling. The dynamic import keeps the local backend
+ * out of the main chunk even if tree-shaking keeps the branch.
  * Keep the offline code inside the `if` block: after an early
  * `if (!TEAMMAPPER_OFFLINE) return`, esbuild keeps the rest and the web build
  * emits a chunk for each import.
@@ -44,7 +44,7 @@ async function provideMapBackend(): Promise<EnvironmentProviders> {
   if (TEAMMAPPER_OFFLINE) {
     const { provideLocalMapBackend } =
       await import('./app/core/services/map-backend/local/local-map-backend.providers');
-    return provideLocalMapBackend(() => import('y-indexeddb'));
+    return provideLocalMapBackend();
   }
   return provideRemoteMapBackend();
 }

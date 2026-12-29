@@ -281,13 +281,15 @@ describe('Shared Validation Schemas', () => {
       expect(result.success).toBe(false);
     });
 
-    it('fails when image src exceeds 200,000 characters', () => {
-      const invalid = {
-        ...validNode,
-        image: { src: 'data:image/png;base64,' + 'a'.repeat(200_001) },
-      };
-      const result = v.safeParse(NodeSchema, invalid);
-      expect(result.success).toBe(false);
+    it('allows 200,000 characters of encoded image data plus the data URL header', () => {
+      const src = 'data:image/png;base64,' + 'a'.repeat(200_000);
+      expect(
+        v.safeParse(NodeSchema, { ...validNode, image: { src } }).success
+      ).toBe(true);
+      expect(
+        v.safeParse(NodeSchema, { ...validNode, image: { src: src + 'a' } })
+          .success
+      ).toBe(false);
     });
   });
 

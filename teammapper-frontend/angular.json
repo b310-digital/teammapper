@@ -74,16 +74,7 @@
               "namedChunks": true
             },
             "upgrade-test": {
-              "fileReplacements": [
-                {
-                  "replace": "src/environments/environment.ts",
-                  "with": "src/environments/environment.prod.ts"
-                },
-                {
-                  "replace": "src/app/core/services/map-backend/local/migrations/data-migrations.ts",
-                  "with": "src/test/upgrade-migrations.ts"
-                }
-              ],
+              "baseHref": "././",
               "outputPath": { "base": "tmp/upgrade" }
             },
             "offline": {

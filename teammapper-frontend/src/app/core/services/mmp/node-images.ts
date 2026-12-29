@@ -6,12 +6,13 @@ const RESIZE_WIDTH = 360;
 const RESIZE_TYPE = 'image/jpeg';
 const RESIZE_QUALITY = 0.5;
 
-/** Uploads an image to the open map and returns its reference. */
+/** Uploads an image to the open map and returns its source. */
 export type ImageUploader = (image: Blob) => Promise<ImageReference>;
 
 /** What `MapSyncService` registers on `MmpService` for the open map. */
 export interface ImageHandlers {
   resolveUrl: ImageUrlResolver;
+  readImage?: (reference: ImageReference) => Blob | null;
   upload: ImageUploader;
 }
 

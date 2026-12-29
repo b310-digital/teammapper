@@ -21,8 +21,9 @@ describe('mmp entry point', () => {
     expect('NodePropertyMapping' in mmp).toBe(false);
   });
 
-  it('exports create as its only runtime value', () => {
-    expect(Object.keys(mmp).sort()).toEqual(['create']);
+  it('exports create and computeMapLayout as its public functions', () => {
+    expect(Object.keys(mmp).sort()).toEqual(['computeMapLayout', 'create']);
+    expect(typeof mmp.computeMapLayout).toBe('function');
   });
 });
 

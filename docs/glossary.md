@@ -26,8 +26,8 @@ specific to TeamMapper.
 not write **connector** or **line** for an arrow, and do not use any of the
 three words for a branch.
 
-**Map file version** and **format number** describe data formats. They do not
-refer to earlier states of a map.
+**Map file version** describes a data format. It does not refer to an earlier
+state of a map.
 
 ## The model
 
@@ -159,10 +159,10 @@ image as a data URL.
 
 ### Image reference
 
-A reference to an image stored on the server for a map, written as
-`image:<uuid>`. The server generates the UUID on upload. The map and UUID
-together identify the image; a duplicated map resolves the same references.
-"Image id" means the UUID alone, not the whole reference.
+A reference written as `image:<uuid>`. The map and UUID together identify
+the image. Online maps resolve references through the server, and offline maps
+resolve them through browser storage. A duplicated online map resolves the
+same references. The **image id** is the UUID alone.
 
 ### Pictogram
 
@@ -493,23 +493,11 @@ groups stored as plain objects by peers.
 A configuration switch, such as a feature flag, environment variable or
 command-line option. Use **attribute** for a value stored on a node or map.
 
-### Format number
-
-The number identifying the data format of maps stored by the offline build.
-The browser stores one number for all maps, and each map's Y.Doc records the
-format number it was saved with. A Y.Doc without a number has format number 1.
-A build refuses to read or change data with a higher number than it supports.
-
 ### Migration
 
-A numbered change that updates stored data to a newer format. Each migration
-runs once for the data it updates:
-
-- The backend runs TypeORM migrations from `teammapper-backend/src/migrations/`
-  on its PostgreSQL database.
-- The offline build runs a data migration (`DataMigration`) on a map's doc the
-  first time a build with a higher format number opens the map. See
-  `docs/offline.md`.
+A numbered change that updates stored data to a newer format. The backend
+runs TypeORM migrations from `teammapper-backend/src/migrations/` on its
+PostgreSQL database.
 
 ### Map data
 
